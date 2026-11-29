@@ -31,6 +31,75 @@ This file is the running record for introducing MLOps features one at a time. Up
 | 11 | M2 deployment (Render, then Azure Container Apps) | `12-m2-render-deployment` | Complete | Render free plan ran out of memory at startup; Azure Container Apps in `swedencentral` passed public `/health`, `/docs`, and `/predict` for both strategies | Live; awaiting team acceptance |
 | 13 | M2 submission | `14-m2-submission` | Revised documentation complete; `/stats` live (image `a5d818a`); video pending | Rubric table, Project Focus, M2 contribution allocation, AI disclosure, video plan, Render cleanup, screenshots, fresh-clone verification, public smoke test, and CI evidence completed | Record the 4-6 minute video |
 | 12 | M2 monitoring, runbook, and public interface | `13-m2-monitoring-runbook` | Complete | Live `/metrics` counts and JSON access logs verified in Azure; `RUNBOOK.md` added; the Miras Gradio interface serves the public URL and answered a question in a browser; `/stats` added and verified locally and live (image `a5d818a`) | Live; awaiting team acceptance |
+| 14 | Final milestone shared MLflow | `15-final-shared-mlflow` | Baseline audit and verified backup complete | 502 traces, 69 runs, dataset, judges, database integrity, and artifact-copy equality verified | Local shared-server proof next |
+
+## Phase 14 — final milestone shared MLflow
+
+### Objective
+
+Preserve the complete MLflow GenAI history and move from isolated local
+tracking to one secure server that accepts attributable traces from all three
+team members and the deployed Azure API.
+
+### Baseline audit and backup
+
+- Confirmed that `src/mlflow_config.py` already honors
+  `MLFLOW_TRACKING_URI`; it uses a project-local SQLite database only when the
+  variable is empty.
+- Audited the historical source of record in `Legal-Aid-RAG-MLflow/`: 2
+  experiments, 69 runs, 502 traces, 836 spans, 946 assessments, one
+  three-record evaluation dataset, seven judges, and 24 scorer versions.
+- Identified the main migration constraint: historical experiment and run
+  artifact URIs are absolute Windows paths. They must not be rewritten in
+  place or assumed to work on a Linux server.
+- Created branch `15-final-shared-mlflow` from the latest
+  `14-m2-submission` commit.
+- Verified that no MLflow, API, Gradio, or Python process was actively writing
+  to the store before copying it.
+- Created the immutable baseline outside Git at
+  `shared-mlflow-backups/2026-11-29-baseline/`.
+- Verified the backup database with `PRAGMA integrity_check = ok`, the expected
+  table counts, a 17,928,192-byte size, and SHA-256
+  `273B25A646910EE573853BF7D9A6E07ABC38B5143B291195DCB84E8917DF637E`.
+- Compared all 43 artifact files by relative path, size, and individual
+  SHA-256; the backup had zero differences and the same 725,416 total bytes.
+- Documented the staged architecture, recovery boundary, and experiment split
+  in [`SHARED_MLFLOW_PLAN.md`](SHARED_MLFLOW_PLAN.md).
+
+### Disposable local server proof
+
+- Started MLflow 3.17.2 with one worker on `127.0.0.1:5001` against a
+  disposable copy of the verified backup. Neither the historical source nor
+  the immutable backup was served directly.
+- Received HTTP 200 from the UI and from experiment and dataset search APIs.
+- The experiment API returned both `Default` and `legal-aid-rag`.
+- Paginated trace search returned five 100-record pages and one two-record
+  page, proving that all 502 historical traces are accessible through the
+  tracking server.
+- Kept the server localhost-only. Private team access and authentication are
+  separate gates and have not yet been enabled.
+
+### Team attribution
+
+- Added optional `MLFLOW_TEAM_MEMBER`, `MLFLOW_TEAM_ERP`, and
+  `MLFLOW_EXECUTION_SOURCE` configuration without changing the RAG execution
+  path.
+- Every new root query trace records `team.member`, `team.erp`, and
+  `execution.source` tags. The ERP is also stored as MLflow's trace user when
+  available.
+- Offline evaluation runs receive the same attribution tags.
+- Added focused unit coverage for complete and partially configured identities:
+  2 tests passed in 29.52 seconds. Ruff and Python compilation checks passed.
+- Wrote disposable smoke trace `tr-4cafa87ddeb7c1e17bdf9ade3fe8a3f8`
+  through the HTTP server and read it back successfully. It contained trace
+  user `27857` plus `team.member=Karam Hussain`, `team.erp=27857`, and
+  `execution.source=local-proof`.
+- The smoke trace exists only in the disposable runtime. The verified backup
+  and its 502-trace historical baseline remain unchanged.
+- The pre-existing pipeline-tracing test was attempted separately, but its
+  legacy retriever/model import did not complete after several minutes on this
+  Windows environment; the stalled test process was stopped. CI remains the
+  authoritative full-suite gate after the branch is pushed.
 
 ## Phase 9 — M2 containerization
 

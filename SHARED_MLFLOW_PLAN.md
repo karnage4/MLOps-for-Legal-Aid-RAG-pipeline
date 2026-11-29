@@ -1,0 +1,131 @@
+# Shared MLflow Final-Milestone Plan
+
+## Objective
+
+Preserve the complete local MLflow GenAI history, expose one secure shared
+tracking server, and allow all three team members plus the deployed API to add
+attributable runs and traces to the same project.
+
+## Verified historical baseline
+
+The source of record is the MLflow state in `Legal-Aid-RAG-MLflow/`, outside
+this clean submission repository.
+
+| Item | Verified value |
+| --- | ---: |
+| Experiments | 2 |
+| Runs | 69 |
+| Traces | 502 |
+| Spans | 836 |
+| Assessments | 946 |
+| Evaluation datasets | 1 |
+| Dataset records | 3 |
+| Registered scorers/judges | 7 |
+| Scorer versions | 24 |
+
+The historical experiment is `legal-aid-rag`. Its held-out dataset is
+`legal-aid-rag-held-out-v1`, with three records. The registered judges are
+`relevance_to_query`, `retrieval_groundedness`, `retrieval_relevance`,
+`legal_answer_quality`, `correctness`, `retrieval_sufficiency`, and
+`fact_coverage`.
+
+## Backup boundary
+
+Before starting a server or migration, a read-only baseline was created at:
+
+`shared-mlflow-backups/2026-11-29-baseline/`
+
+This path is outside the Git repository. Its manifest records the database
+integrity result, row counts, database SHA-256, and a file-by-file artifact
+comparison. Never run MLflow directly against the backup; create a disposable
+copy for every test or migration rehearsal.
+
+## Target architecture
+
+```text
+Karam's app -----\
+Aadesh's app -----+--> secure shared MLflow server --> persistent database
+Rayyan's app -----+                              \--> persistent artifacts
+Azure API --------/
+```
+
+Every client will use the same `MLFLOW_TRACKING_URI`. Team identity and
+execution source will be recorded on traces so activity can be filtered and
+demonstrated during grading.
+
+## Experiment layout
+
+- `legal-aid-rag`: retain the imported historical record, including all 502
+  existing traces and the earlier evaluations.
+- `legal-aid-rag-shared`: use server-managed/proxied artifact storage for new
+  team and deployment activity.
+
+This split is intentional. Historical runs contain absolute Windows artifact
+URIs. Rewriting them in place would risk breaking the preserved evidence, and
+enabling proxied artifacts does not retroactively change an existing
+experiment's artifact location.
+
+## Implementation stages
+
+- [x] Audit the historical MLflow database, artifacts, dataset, and judges.
+- [x] Create branch `15-final-shared-mlflow` from the latest M2 submission.
+- [x] Create and verify an immutable baseline backup outside Git.
+- [x] Start a disposable local MLflow server and verify the historical UI.
+- [ ] Expose the local proof privately to teammates through Tailscale.
+- [x] Add team member, ERP, and execution-source trace tags.
+- [ ] Create the shared experiment with server-managed artifacts and register
+  the dataset and judge definitions there.
+- [ ] Have each team member submit at least one query and verify attribution.
+- [ ] Provision a persistent, authenticated server and durable storage.
+- [ ] Point the Azure API at the shared tracking URI.
+- [ ] Capture final screenshots, commands, recovery notes, and grading proof.
+
+## Client configuration target
+
+```env
+MLFLOW_TRACKING_URI=https://<shared-mlflow-host>
+MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
+MLFLOW_TEAM_MEMBER=Karam Hussain
+MLFLOW_TEAM_ERP=27857
+MLFLOW_EXECUTION_SOURCE=local
+```
+
+Each teammate will use their own name and ERP. The Azure service will use a
+deployment identity and `MLFLOW_EXECUTION_SOURCE=azure-container-app`.
+Credentials, API keys, and private network details must remain in `.env` or
+the hosting platform's secret store and must never be committed.
+
+## Safety and recovery rules
+
+1. Do not modify or serve the baseline backup directly.
+2. Rehearse upgrades and migrations only on disposable copies.
+3. Keep the historical experiment intact even when a new shared experiment is
+   introduced.
+4. Do not expose an unauthenticated MLflow server to the public Internet.
+5. Back up both the database and artifact store together before every server
+   or schema migration.
+6. Validate trace, run, assessment, dataset, and scorer counts after every
+   migration step.
+
+## Local proof result
+
+On 2026-11-29, MLflow 3.17.2 was started against a disposable copy at
+`shared-mlflow-runtime/local-proof-2026-11-29/`. The server used one worker and
+listened only on `127.0.0.1:5001`.
+
+- The UI returned HTTP 200.
+- The experiment API returned `Default` and `legal-aid-rag`.
+- Trace pagination returned five full 100-record pages and a final two-record
+  page: all 502 historical traces were available over HTTP.
+- The dataset search endpoint returned HTTP 200.
+
+The local proof is intentionally not a shared deployment. It validates the
+copied state before private-network access, authentication, and persistent
+storage are introduced.
+
+The attribution smoke trace
+`tr-4cafa87ddeb7c1e17bdf9ade3fe8a3f8` was then written only to the disposable
+server. HTTP readback confirmed `mlflow.trace.user=27857` and the tags
+`team.member=Karam Hussain`, `team.erp=27857`, and
+`execution.source=local-proof`. This raised only the disposable experiment to
+503 traces; the immutable 502-trace baseline remains unchanged.

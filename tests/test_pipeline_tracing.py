@@ -22,6 +22,7 @@ def test_root_span_keeps_compact_summary_without_changing_returned_result():
 
     with (
         patch.object(pipeline, "configure_mlflow"),
+        patch.object(pipeline, "apply_current_trace_identity") as apply_identity,
         patch.object(pipeline.mlflow, "start_span", return_value=span_context),
         patch.object(pipeline, "retrieve", return_value=retrieval),
         patch.object(pipeline, "generate_answer", return_value=generation),
@@ -36,6 +37,7 @@ def test_root_span_keeps_compact_summary_without_changing_returned_result():
 
     assert result["retrieval"] == retrieval
     assert result["generation"] == generation
+    apply_identity.assert_called_once_with()
     root_output = span.set_outputs.call_args.args[0]
     assert root_output["answer"] == "Grounded answer"
     assert root_output["generation_provider"] == "groq"

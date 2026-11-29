@@ -40,6 +40,29 @@ def configure_mlflow():
     return mlflow.set_experiment(experiment_name)
 
 
+def apply_current_trace_identity() -> None:
+    """Attach optional team attribution to the active MLflow trace.
+
+    Values come only from environment configuration so teammates and deployed
+    services can identify themselves without changing application code.
+    """
+    member = os.getenv("MLFLOW_TEAM_MEMBER", "").strip()
+    erp = os.getenv("MLFLOW_TEAM_ERP", "").strip()
+    execution_source = os.getenv("MLFLOW_EXECUTION_SOURCE", "local").strip()
+    tags = {
+        key: value
+        for key, value in {
+            "team.member": member,
+            "team.erp": erp,
+            "execution.source": execution_source,
+        }.items()
+        if value
+    }
+    user = erp or member or None
+    if user or tags:
+        mlflow.update_current_trace(user=user, tags=tags)
+
+
 def log_evaluation_summary(
     run_name: str,
     params: Mapping[str, Any],
@@ -68,10 +91,20 @@ def log_evaluation_summary(
     with mlflow.start_run(run_name=run_name) as run:
         mlflow.log_params(dict(params))
         mlflow.log_metrics(metrics)
+        member = os.getenv("MLFLOW_TEAM_MEMBER", "").strip()
+        erp = os.getenv("MLFLOW_TEAM_ERP", "").strip()
+        execution_source = os.getenv("MLFLOW_EXECUTION_SOURCE", "local").strip()
         mlflow.set_tags(
             {
                 "pipeline": "legal-aid-rag",
                 "stage": "offline-evaluation",
+                **({"team.member": member} if member else {}),
+                **({"team.erp": erp} if erp else {}),
+                **(
+                    {"execution.source": execution_source}
+                    if execution_source
+                    else {}
+                ),
                 **dict(tags or {}),
             }
         )

@@ -9,7 +9,7 @@ import mlflow
 from mlflow.entities import SpanType
 
 from src.generation import generate_answer
-from src.mlflow_config import configure_mlflow
+from src.mlflow_config import apply_current_trace_identity, configure_mlflow
 from src.retrieval import RetrievalProfile, retrieve
 
 
@@ -59,6 +59,7 @@ def run_rag_query(
     configure_mlflow()
     generation_options = dict(generation_config or {})
     with mlflow.start_span(name="legal_aid_rag_query", span_type=SpanType.CHAIN) as span:
+        apply_current_trace_identity()
         span.set_inputs(
             {
                 "query": query,
