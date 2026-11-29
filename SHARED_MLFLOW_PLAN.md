@@ -73,7 +73,7 @@ experiment's artifact location.
 - [x] Start a disposable local MLflow server and verify the historical UI.
 - [ ] Expose the local proof privately to teammates through Tailscale.
 - [x] Add team member, ERP, and execution-source trace tags.
-- [ ] Create the shared experiment with server-managed artifacts and register
+- [x] Create the shared experiment with server-managed artifacts and register
   the dataset and judge definitions there.
 - [ ] Have each team member submit at least one query and verify attribution.
 - [ ] Provision a persistent, authenticated server and durable storage.
@@ -154,3 +154,23 @@ Both carry `test.simulated=true`; they prove client isolation and attribution
 but are not evidence of separate-device connectivity. The Tailscale checklist
 remains open until a real teammate accepts a machine share and writes a trace
 from their own device.
+
+## Shared evaluation assets
+
+The existing held-out dataset was associated with `legal-aid-rag-shared`
+without cloning or relabelling it. Server readback confirmed:
+
+- dataset `legal-aid-rag-held-out-v1`;
+- dataset ID `d-fee7335515b9445dbb7feddfd68de247`;
+- digest `1f570963`;
+- three persisted records and three approved expectation sets;
+- expectation version `1`, reviewer `Karam Hussain`, and
+  `label_status=human-reviewed`;
+- zero new records and zero expectation updates, proving the shared experiment
+  references the already reviewed data.
+
+All seven approved judges were registered in experiment 2 using
+`groq:/openai/gpt-oss-20b`: relevance to query, retrieval groundedness,
+retrieval relevance, fact coverage, correctness, retrieval sufficiency, and
+legal answer quality. A second registration pass reused all seven version-1
+definitions and made zero inference calls, proving idempotence.

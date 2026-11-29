@@ -122,6 +122,21 @@ team members and the deployed Azure API.
 - Documented the real teammate procedure in
   [`SHARED_MLFLOW_TEAM_GUIDE.md`](SHARED_MLFLOW_TEAM_GUIDE.md).
 
+### Shared dataset, expectations, and judges
+
+- Associated the existing `legal-aid-rag-held-out-v1` dataset with experiment
+  2 rather than creating a duplicate. Dataset ID
+  `d-fee7335515b9445dbb7feddfd68de247` and digest `1f570963` were preserved.
+- Verified three persisted records, zero new records, three approved
+  expectation sets, expectation version `1`, reviewer `Karam Hussain`, and
+  `label_status=human-reviewed`.
+- Registered all seven approved judges in `legal-aid-rag-shared` with
+  `groq:/openai/gpt-oss-20b`. Registration made zero judge inference calls.
+- Repeated judge registration as an idempotence test: every judge was reused at
+  version 1, with no duplicate version and no inference call.
+- Shared-experiment evaluation assets are now ready; an actual shared
+  evaluation run is the next independent verification step.
+
 ## Phase 9 — M2 containerization
 
 ### Objective
