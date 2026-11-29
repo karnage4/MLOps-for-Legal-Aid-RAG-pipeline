@@ -7,6 +7,7 @@ import json
 import os
 
 import mlflow
+from dotenv import load_dotenv
 
 from src.mlflow_config import apply_current_trace_identity, configure_mlflow
 
@@ -25,6 +26,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    load_dotenv()
     configure_mlflow()
     with mlflow.start_span(name="shared_mlflow_client_smoke") as span:
         apply_current_trace_identity()
