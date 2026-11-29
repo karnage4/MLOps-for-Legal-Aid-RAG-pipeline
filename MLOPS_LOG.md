@@ -101,6 +101,27 @@ team members and the deployed Azure API.
   Windows environment; the stalled test process was stopped. CI remains the
   authoritative full-suite gate after the branch is pushed.
 
+### Private Tailnet and simulated clients
+
+- Connected the Windows host to the owner's GitHub-backed Tailscale network and
+  rebound the disposable MLflow server directly to its Tailscale IPv4 address.
+- Configured exact Host-header and CORS allowlists. Added a Windows firewall
+  rule restricted to local TCP 5001 and remote Tailscale CGNAT addresses.
+- Verified HTTP 200 through both the private IP and MagicDNS URLs. The private
+  address itself is deliberately not committed.
+- Created `legal-aid-rag-shared`; its `mlflow-artifacts:/2` location confirms
+  server-proxied artifacts for new shared work.
+- Added `scripts/shared_mlflow_client_smoke.py`, which writes and reads back an
+  identity-tagged trace without using Pinecone or Groq.
+- Ran two independent, explicitly simulated clients through the Tailnet URL:
+  `tr-7841ffcc6589f62e65e9c54fb337e1c6` (`demo-29303`) and
+  `tr-be12c770da0341195af7f5ed713ea1f8` (`demo-28410`). Both returned `OK` and
+  `test.simulated=true` with distinct member, ERP, source, and trace-user data.
+- These are connectivity rehearsals, not teammate evidence. A separate-device
+  trace remains required after a teammate accepts the machine share.
+- Documented the real teammate procedure in
+  [`SHARED_MLFLOW_TEAM_GUIDE.md`](SHARED_MLFLOW_TEAM_GUIDE.md).
+
 ## Phase 9 — M2 containerization
 
 ### Objective

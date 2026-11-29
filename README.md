@@ -195,9 +195,10 @@ The codebase is logically split into modular stages corresponding to the data in
 - `AI_USAGE.md`: Development-AI disclosure, verification approach, and limitations.
 - `video-demo/M2_VIDEO_SCRIPT.md`: Timed 4-6 minute demonstration plan and recording checklist.
 - `video-demo/M2_VIDEO_PRESENTATION.md`: Seven-slide live-demo deck source with speaker notes and backup slides.
-- `MLOPS_LOG.md`, `MILESTONE2_PLAN.md`, and `SHARED_MLFLOW_PLAN.md`:
-  phase-by-phase verification, the Milestone 2 plan, and the final-milestone
-  shared MLflow migration plan.
+- `MLOPS_LOG.md`, `MILESTONE2_PLAN.md`, `SHARED_MLFLOW_PLAN.md`, and
+  `SHARED_MLFLOW_TEAM_GUIDE.md`: phase-by-phase verification, the Milestone 2
+  plan, the shared MLflow migration plan, and the teammate onboarding/test
+  procedure.
 - `report/m2-evidence/`: Milestone 2 screenshots of the live service, its monitoring, and CI.
 - `scripts/stats_demo.py`: Sends sample questions (one rejected) and prints `/stats` before and after, for monitoring demonstrations.
 - `scripts/reproduce_local.py` and `scripts/check_local_container.py`: Local reproduction evidence and a container check without retrieval or generation.

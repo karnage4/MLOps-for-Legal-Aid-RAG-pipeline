@@ -129,3 +129,28 @@ server. HTTP readback confirmed `mlflow.trace.user=27857` and the tags
 `team.member=Karam Hussain`, `team.erp=27857`, and
 `execution.source=local-proof`. This raised only the disposable experiment to
 503 traces; the immutable 502-trace baseline remains unchanged.
+
+## Private Tailnet host proof
+
+The Windows host was connected to the project owner's GitHub-backed Tailnet.
+MLflow was rebound from localhost directly to the host's Tailscale IPv4
+address, with exact Host-header and CORS allowlists. A Windows firewall rule
+permits inbound TCP 5001 only on that local Tailscale address and only from the
+Tailscale CGNAT range. Both the private IP and MagicDNS URL returned HTTP 200.
+
+The new `legal-aid-rag-shared` experiment was created through the tracking
+server. Its artifact location is `mlflow-artifacts:/2`, confirming that new
+artifacts use the server proxy instead of historical absolute Windows paths.
+
+Two independent local processes then emulated clients while connecting through
+the Tailscale URI:
+
+| Client | Trace | User | Result |
+| --- | --- | --- | --- |
+| Simulated Aadesh slot | `tr-7841ffcc6589f62e65e9c54fb337e1c6` | `demo-29303` | `OK` |
+| Simulated Rayyan slot | `tr-be12c770da0341195af7f5ed713ea1f8` | `demo-28410` | `OK` |
+
+Both carry `test.simulated=true`; they prove client isolation and attribution
+but are not evidence of separate-device connectivity. The Tailscale checklist
+remains open until a real teammate accepts a machine share and writes a trace
+from their own device.
