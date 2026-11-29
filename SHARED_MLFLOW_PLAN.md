@@ -75,6 +75,7 @@ experiment's artifact location.
 - [x] Add team member, ERP, and execution-source trace tags.
 - [x] Create the shared experiment with server-managed artifacts and register
   the dataset and judge definitions there.
+- [ ] Execute and verify one bounded core evaluation in the shared experiment.
 - [ ] Have each team member submit at least one query and verify attribution.
 - [ ] Provision a persistent, authenticated server and durable storage.
 - [ ] Point the Azure API at the shared tracking URI.
@@ -174,3 +175,15 @@ All seven approved judges were registered in experiment 2 using
 retrieval relevance, fact coverage, correctness, retrieval sufficiency, and
 legal answer quality. A second registration pass reused all seven version-1
 definitions and made zero inference calls, proving idempotence.
+
+The bounded shared evaluation runner is implemented as
+`scripts/run_shared_mlflow_evaluation.py`. It defaults to the champion
+fixed/hybrid/top-5 profile and uses the quota-aware core scorer: three RAG
+predictions and one four-feedback judge call per dataset row. Evaluation runs
+now receive the same member, ERP, and execution-source tags as their traces.
+
+Twelve focused tests, Ruff, and Python compilation passed. Two live attempts
+stopped before creating an MLflow run: the first was denied outbound Pinecone
+access by the managed execution sandbox; the approved network retry reached
+Pinecone but received `401 Invalid API key`. Neither attempt called Groq. The
+live evaluation remains pending a refreshed `PINECONE_API_KEY`.

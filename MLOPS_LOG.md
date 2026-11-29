@@ -137,6 +137,24 @@ team members and the deployed Azure API.
 - Shared-experiment evaluation assets are now ready; an actual shared
   evaluation run is the next independent verification step.
 
+### Bounded shared evaluation runner
+
+- Added `scripts/run_shared_mlflow_evaluation.py` for one explicitly shared
+  core evaluation. It defaults to fixed/hybrid/top-5, three predictions, and
+  three quota-aware judge requests that each emit four feedback records.
+- Centralized MLflow identity resolution and applied member, ERP, and
+  execution-source tags to managed evaluation runs as well as traces.
+- Ruff and compilation passed; `tests/test_mlflow_identity.py` plus
+  `tests/test_genai_evaluation.py` passed 12/12 in 33.78 seconds.
+- The first live attempt passed BM25 setup but the managed sandbox denied its
+  outbound Pinecone connection (`WinError 10013`). It stopped before creating
+  an MLflow run or using Groq.
+- The approved-network retry reached Pinecone but returned `401 Invalid API
+  key`. The workspace contains no alternative Pinecone credential. It also
+  stopped before creating an MLflow run or using Groq.
+- Status: implementation verified; live shared evaluation pending a refreshed
+  `PINECONE_API_KEY`. No result or completion is claimed yet.
+
 ## Phase 9 — M2 containerization
 
 ### Objective

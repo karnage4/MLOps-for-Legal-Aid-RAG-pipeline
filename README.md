@@ -201,6 +201,9 @@ The codebase is logically split into modular stages corresponding to the data in
   procedure.
 - `report/m2-evidence/`: Milestone 2 screenshots of the live service, its monitoring, and CI.
 - `scripts/stats_demo.py`: Sends sample questions (one rejected) and prints `/stats` before and after, for monitoring demonstrations.
+- `scripts/shared_mlflow_client_smoke.py` and
+  `scripts/run_shared_mlflow_evaluation.py`: verify an attributable shared
+  client trace and run one bounded shared core evaluation.
 - `scripts/reproduce_local.py` and `scripts/check_local_container.py`: Local reproduction evidence and a container check without retrieval or generation.
 - `render.yaml`: Record of the failed Render free-plan deployment attempt (not the live host).
 - `output/bm25_corpus.json` and `output/bm25_corpus_fixed.json`: Versioned recursive and fixed BM25 runtime artifacts packaged in the API image; raw corpus PDFs remain outside Git.

@@ -19,7 +19,7 @@ from mlflow.genai.scorers import get_scorer
 from src.evaluation_expectations import EXPECTED_FACTS_BY_QUERY, EXPECTATION_VERSION
 from src.genai_dataset import DATASET_NAME
 from src.genai_judges import JUDGE_NAMES
-from src.mlflow_config import configure_mlflow
+from src.mlflow_config import configure_mlflow, current_mlflow_identity
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -349,6 +349,8 @@ def run_controlled_evaluation(
         "evaluation.requested_model": str(requested_model or "auto"),
         "evaluation.temperature": str(temperature),
     }
+    _, identity_tags = current_mlflow_identity()
+    run_tags.update(identity_tags)
     with mlflow.start_run(
         run_name=f"genai-evaluation-{config_label}",
         tags=run_tags,

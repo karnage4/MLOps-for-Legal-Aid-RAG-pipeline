@@ -21,6 +21,14 @@ def test_trace_identity_uses_member_erp_and_source(monkeypatch):
             "execution.source": "local-gradio",
         },
     )
+    assert mlflow_config.current_mlflow_identity() == (
+        "27857",
+        {
+            "team.member": "Karam Hussain",
+            "team.erp": "27857",
+            "execution.source": "local-gradio",
+        },
+    )
 
 
 def test_trace_identity_omits_empty_optional_values(monkeypatch):
