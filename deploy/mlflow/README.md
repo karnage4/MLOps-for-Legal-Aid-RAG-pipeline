@@ -30,9 +30,10 @@ ghcr.io/karnage4/legal-aid-rag-mlflow:cloud-v1
 ghcr.io/karnage4/legal-aid-rag-mlflow:sha-<full-git-sha>
 ```
 
-In GitHub, open the resulting package settings and change its visibility to
-**Public**. That lets Azure pull it without storing a GitHub personal access
-token. Use the immutable SHA tag for the actual deployment and rollback.
+The package is publicly readable, so Azure can pull it without storing a
+GitHub personal access token. Verify this with an anonymous manifest read after
+each repository or package-visibility change. Use the immutable SHA tag for the
+actual deployment and rollback.
 
 ## 3. Deploy through Azure Cloud Shell
 

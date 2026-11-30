@@ -52,8 +52,8 @@ experiment artifacts use the MLflow artifact proxy and are portable.
 - [x] Preserve and verify the private host baseline.
 - [x] Add an authenticated, seedable MLflow image definition.
 - [x] Stage the latest consistent database/artifact seed.
-- [ ] Build and locally test the image with authentication.
-- [ ] Push an immutable image tag to Docker Hub.
+- [x] Build the generic image in GitHub Actions and publish it to GHCR.
+- [x] Verify that Azure can pull the public image without registry credentials.
 - [ ] Create Azure Files storage and deploy one Container Apps replica.
 - [ ] Verify health, login, two experiments, dataset, judges, and valid run.
 - [ ] Configure Karam, Aadesh, and Rayyan as real cloud clients.
@@ -66,3 +66,12 @@ The cloud phase is complete only when the HTTPS URL requires authentication,
 the readiness audit passes against it, the historical and shared experiments
 are visible, and a trace written from a different device appears with that
 member's ERP and `test.simulated=false`.
+
+## Published image proof
+
+GitHub Actions run `46509331577` completed successfully for commit
+`cbee20e99eb5c0955a42415d68764576dc3d5c95`. An anonymous registry read
+resolved the Linux/AMD64 image manifest at digest
+`sha256:76e96c77323737de69aedeeb09ae59f95ec0907aa5faa999bf0c463775bea9ce`.
+The immutable deployment tag is
+`ghcr.io/karnage4/legal-aid-rag-mlflow:sha-cbee20e99eb5c0955a42415d68764576dc3d5c95`.
