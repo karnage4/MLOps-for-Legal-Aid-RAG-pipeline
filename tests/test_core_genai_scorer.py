@@ -1,5 +1,7 @@
 """Unit tests for the one-call core RAG scorer."""
 
+from types import SimpleNamespace
+
 from src import core_genai_scorer
 
 
@@ -70,3 +72,36 @@ def test_decode_json_content_strips_markdown_fence():
     assert core_genai_scorer._decode_json_content(content) == {
         "relevance_to_query": 1.0
     }
+
+
+def test_retrieved_text_recovers_named_span_when_root_is_missing(monkeypatch):
+    monkeypatch.setattr(
+        core_genai_scorer,
+        "extract_retrieval_context_from_trace",
+        lambda trace: {},
+    )
+    trace = SimpleNamespace(
+        data=SimpleNamespace(
+            spans=[
+                SimpleNamespace(
+                    name="hybrid_legal_retrieval",
+                    outputs=[{"text": "First legal passage."}, {"content": "Second."}],
+                )
+            ]
+        )
+    )
+
+    assert core_genai_scorer._retrieved_text(trace) == (
+        "First legal passage.\n\nSecond."
+    )
+
+
+def test_retrieved_text_prefers_standard_mlflow_context(monkeypatch):
+    monkeypatch.setattr(
+        core_genai_scorer,
+        "extract_retrieval_context_from_trace",
+        lambda trace: {"span": [{"content": "Standard context."}]},
+    )
+    trace = SimpleNamespace(data=SimpleNamespace(spans=[]))
+
+    assert core_genai_scorer._retrieved_text(trace) == "Standard context."

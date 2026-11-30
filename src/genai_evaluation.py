@@ -424,6 +424,11 @@ def run_controlled_evaluation(
 
         rows = _compact_evaluation_rows(result.result_df)
         scorer_failures = _scorer_failures(rows, expected_feedback_names)
+        if len(rows) != dataset_report["record_count"]:
+            scorer_failures.append(
+                "evaluation row count mismatch: "
+                f"expected {dataset_report['record_count']}, got {len(rows)}"
+            )
         if len(call_records) != dataset_report["record_count"]:
             scorer_failures.append(
                 "prediction count mismatch: "

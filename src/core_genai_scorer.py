@@ -46,6 +46,32 @@ def _retrieved_text(trace: Any) -> str:
             content = chunk.get("content") if isinstance(chunk, Mapping) else None
             if content:
                 documents.append(str(content))
+
+    # MLflow's remote evaluate harness can persist the child spans before the
+    # root span and then fail to resolve that root by its custom request ID.
+    # In that malformed-but-recoverable trace, MLflow's standard extractor
+    # deliberately ignores the RETRIEVER child because its parent is absent.
+    # Preserve evaluation correctness by reading our explicitly named
+    # retriever span directly when the standard extraction yielded nothing.
+    if not documents and trace is not None and getattr(trace, "data", None):
+        for span in trace.data.spans:
+            if span.name != "hybrid_legal_retrieval":
+                continue
+            outputs = span.outputs
+            if isinstance(outputs, str):
+                try:
+                    outputs = json.loads(outputs)
+                except json.JSONDecodeError:
+                    outputs = []
+            for chunk in outputs or []:
+                if isinstance(chunk, Mapping):
+                    content = (
+                        chunk.get("content")
+                        or chunk.get("text")
+                        or chunk.get("page_content")
+                    )
+                    if content:
+                        documents.append(str(content))
     return "\n\n".join(documents)[:MAX_CONTEXT_CHARACTERS]
 
 

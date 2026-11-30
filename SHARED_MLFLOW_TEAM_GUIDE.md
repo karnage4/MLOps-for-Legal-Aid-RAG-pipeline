@@ -69,6 +69,39 @@ README command and submit one legal question. In MLflow, open
 Record the trace ID in `MLOPS_LOG.md` only after the member confirms they ran
 the test on their own device.
 
+## Verified shared evaluation proof
+
+The bounded fixed-chunk, hybrid-retrieval, top-5 evaluation was verified on
+the shared server with three held-out queries and four feedback values per
+query. The valid run is `0a277d0d613546fc917b24aba63ac7b1`:
+
+- relevance to query: `0.8833`;
+- retrieval groundedness: `0.8667`;
+- retrieval relevance: `0.8667`;
+- expected-fact coverage: `0.4722`.
+
+Two earlier diagnostic runs remain in MLflow for auditability but are tagged
+invalid. Run `c056e94bca32437bb42cd03df2d852e1` has
+`invalid-trace-linkage`, and run `878365ba813043c3958201c20769582d`
+has `invalid-missing-retrieval-context`. Do not use either run for reported
+quality metrics.
+
+The remote MLflow 3.17 evaluation harness can fail to resolve its generated
+request ID even though the retrieval and generation child spans were saved.
+For this known case, `scripts/recover_shared_mlflow_evaluation.py` scores the
+already-generated traces without repeating RAG inference. It also preserves
+the original and intermediate runs rather than hiding the failure. The core
+scorer includes a compatibility fallback that reads the named retriever span
+when MLflow cannot find the absent root span.
+
+Run the recovery only with the shared MLflow environment variables configured
+and after approval to send the retrieved evaluation context to the configured
+external judge provider:
+
+```powershell
+python -m scripts.recover_shared_mlflow_evaluation
+```
+
 ## Troubleshooting
 
 - **The private URL does not open:** confirm Tailscale is connected and the
