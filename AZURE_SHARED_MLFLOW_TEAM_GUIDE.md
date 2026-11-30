@@ -1,0 +1,245 @@
+# Azure Shared MLflow: First-Time Team Guide
+
+This guide explains how to deploy and use the shared Azure MLflow server. Local
+Docker is **not required** for deployment or normal client use. GitHub Actions
+has already built the Linux image, Azure pulls it from GHCR, and each teammate
+connects to the resulting HTTPS URL using Python.
+
+## What each person needs
+
+| Activity | Docker required? | Azure CLI required locally? | What is required |
+| --- | --- | --- | --- |
+| Initial Azure deployment | No | No | Browser, Azure Portal Cloud Shell, seed ZIP |
+| Open the MLflow UI | No | No | Browser, Azure URL, MLflow username/password |
+| Write a smoke trace | No | No | Git, Python environment, `.env` credentials |
+| Run the Legal-Aid RAG application | No | No | Project dependencies, Pinecone/Groq keys, MLflow credentials |
+| Rebuild the server image locally | Yes | No | Optional; GitHub Actions already performs this |
+
+Only one team member performs the initial Azure deployment. Once the server is
+healthy, everyone else starts at [Connect a team client](#connect-a-team-client).
+
+## Part A: One-time Azure deployment
+
+### 1. Open Cloud Shell
+
+Open the Azure Portal and start **Cloud Shell → Bash**. Cloud Shell supplies the
+Azure CLI, so nothing needs to be installed on the laptop.
+
+### 2. Upload the prepared state
+
+In Cloud Shell, select **Manage files → Upload** and upload:
+
+```text
+D:\downloads\Semester 7\MLOps\Project\MLOps for Legal-Aid-RAG pipeline\project pull\output\mlflow-cloud-seed.zip
+```
+
+This package contains the MLflow database and artifacts, including the
+historical experiment, shared experiment, dataset, expectations, judges, and
+verified evaluation run. It does not contain `.env` or API keys.
+
+### 3. Extract the seed and obtain the deployment branch
+
+Run in Cloud Shell:
+
+```bash
+mkdir -p "$HOME/mlflow-seed"
+unzip -o "$HOME/mlflow-cloud-seed.zip" -d "$HOME/mlflow-seed"
+
+git clone https://github.com/karnage4/MLOps-for-Legal-Aid-RAG-pipeline.git \
+  "$HOME/legal-aid-rag-cloud"
+cd "$HOME/legal-aid-rag-cloud"
+git checkout 16-cloud-shared-mlflow
+```
+
+If the repository was already cloned in Cloud Shell, use this instead:
+
+```bash
+cd "$HOME/legal-aid-rag-cloud"
+git fetch origin
+git checkout 16-cloud-shared-mlflow
+git pull --ff-only origin 16-cloud-shared-mlflow
+```
+
+### 4. Deploy the authenticated server
+
+Run:
+
+```bash
+IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-cbee20e99eb5c0955a42415d68764576dc3d5c95 \
+LOCATION=swedencentral \
+SEED_DIR="$HOME/mlflow-seed" \
+bash deploy/azure/deploy-mlflow-containerapp.sh
+```
+
+The script asks for an MLflow admin password. Use at least 12 characters, keep
+it private, and store it in a password manager. Do not paste it into Git,
+screenshots, chat, reports, or source files.
+
+The script then:
+
+1. creates or reuses the existing Azure resource group and Container Apps
+   environment;
+2. creates a persistent Azure Files share;
+3. uploads the existing MLflow database and artifacts;
+4. stores the authentication values as Azure secrets;
+5. starts exactly one MLflow replica; and
+6. prints the final HTTPS URL after authenticated `/health` succeeds.
+
+Record the printed URL as `<AZURE_MLFLOW_URL>`. It resembles:
+
+```text
+https://legal-aid-rag-mlflow.<generated-name>.swedencentral.azurecontainerapps.io
+```
+
+## Part B: Connect a team client
+
+These steps apply to every laptop. They require no Docker and no local Azure
+CLI.
+
+### 1. Get the correct code
+
+For a new clone:
+
+```powershell
+git clone https://github.com/karnage4/MLOps-for-Legal-Aid-RAG-pipeline.git
+cd MLOps-for-Legal-Aid-RAG-pipeline
+git checkout 16-cloud-shared-mlflow
+```
+
+For an existing clone:
+
+```powershell
+git fetch origin
+git checkout 16-cloud-shared-mlflow
+git pull --ff-only origin 16-cloud-shared-mlflow
+```
+
+Use the same Python environment previously used for this project. At minimum,
+the smoke and readiness commands need the repository's MLflow dependencies.
+
+### 2. Configure `.env`
+
+Never commit `.env`. Replace `<AZURE_MLFLOW_URL>` and `<YOUR_MLFLOW_PASSWORD>`
+with the deployed values.
+
+#### Karam Hussain — ERP 27857
+
+```env
+MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
+MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
+MLFLOW_TEAM_MEMBER=Karam Hussain
+MLFLOW_TEAM_ERP=27857
+MLFLOW_EXECUTION_SOURCE=karam-azure-client
+```
+
+#### Aadesh Panjwani — ERP 29303
+
+```env
+MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
+MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
+MLFLOW_TEAM_MEMBER=Aadesh Panjwani
+MLFLOW_TEAM_ERP=29303
+MLFLOW_EXECUTION_SOURCE=aadesh-azure-client
+```
+
+#### Muhammad Rayyan Khan — ERP 28410
+
+```env
+MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
+MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
+MLFLOW_TEAM_MEMBER=Muhammad Rayyan Khan
+MLFLOW_TEAM_ERP=28410
+MLFLOW_EXECUTION_SOURCE=rayyan-azure-client
+```
+
+Using the shared admin account is acceptable only for the first connectivity
+proof. After verification, create separate MLflow accounts and replace each
+client's username/password. The `team.member`, `team.erp`, and
+`execution.source` tags remain the trace-level attribution used in the demo.
+
+### 3. Verify the server without writing a trace
+
+Run:
+
+```powershell
+python -m scripts.check_shared_mlflow_readiness
+```
+
+Expected result:
+
+- `status` is `ready`;
+- health returns HTTP 200;
+- experiments `legal-aid-rag` and `legal-aid-rag-shared` are present;
+- the held-out dataset contains three records;
+- all seven judge versions are present; and
+- evaluation run `0a277d0d613546fc917b24aba63ac7b1` is completed with four
+  aggregate metrics.
+
+### 4. Write the member's connectivity trace
+
+Run:
+
+```powershell
+python -m scripts.shared_mlflow_client_smoke
+```
+
+The command prints a trace ID. Confirm that it reports:
+
+- experiment ID for `legal-aid-rag-shared`;
+- state `OK`;
+- the correct member name and ERP;
+- the member-specific Azure execution source; and
+- `test.simulated=false`.
+
+Open `<AZURE_MLFLOW_URL>` in a browser, sign in, open
+`legal-aid-rag-shared`, and confirm that the same trace is visible.
+
+### 5. Run a real RAG query
+
+The real application also needs valid `PINECONE_API_KEY` and `GROQ_API_KEY`
+values in the member's local `.env`. Keep the MLflow variables above in the
+same file, then start the normal API or Gradio application using the README
+instructions and submit one approved legal demo question.
+
+Confirm that the new trace contains:
+
+- the `legal_aid_rag_query` chain;
+- retrieval and generation spans;
+- chunking strategy, retrieval mode, and top-K;
+- generation provider/model and latency; and
+- the correct member/ERP/source tags.
+
+## Part C: Suggested team verification order
+
+1. Karam runs readiness, smoke, and one real RAG query.
+2. Aadesh runs smoke and one real RAG query from his laptop.
+3. Rayyan runs smoke and one real RAG query from his laptop.
+4. Karam reruns readiness and captures the team-trace evidence.
+5. The team creates individual MLflow accounts and stops sharing admin access.
+
+## Troubleshooting
+
+| Problem | Likely cause | Action |
+| --- | --- | --- |
+| Browser shows a login prompt | Expected basic authentication | Enter the MLflow username/password |
+| HTTP 401 | Missing or incorrect client credentials | Recheck the three MLflow credential variables and restart the terminal |
+| Readiness cannot find the server | Wrong tracking URL | Copy the exact HTTPS URL printed by the deployment script |
+| Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
+| Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
+| Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |
+| Historical artifact download fails | Old absolute Windows artifact URI | Use the trace/run metadata; new shared artifacts remain portable |
+| Docker is broken or unavailable | Not relevant to client operation | Continue with Python; the cloud image is already built |
+
+## Security rules
+
+- Never commit or screenshot `.env`.
+- Never paste the admin password or API keys into chat or reports.
+- Do not expose an unauthenticated MLflow server.
+- Do not claim simulated traces as teammate-device evidence.
+- Use only approved legal demonstration questions when capturing screenshots.

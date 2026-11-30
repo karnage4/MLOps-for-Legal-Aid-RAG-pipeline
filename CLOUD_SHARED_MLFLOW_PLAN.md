@@ -67,6 +67,9 @@ the readiness audit passes against it, the historical and shared experiments
 are visible, and a trace written from a different device appears with that
 member's ERP and `test.simulated=false`.
 
+First-time deployment and per-member client instructions are maintained in
+`AZURE_SHARED_MLFLOW_TEAM_GUIDE.md`.
+
 ## Published image proof
 
 GitHub Actions run `46509331577` completed successfully for commit
