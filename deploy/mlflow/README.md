@@ -21,21 +21,25 @@ Cloud Shell and extract it so the resulting directory contains `mlflow.db` and
 
 ## 2. Build the generic image
 
-Docker Desktop is not required on the host. Add these GitHub repository secrets:
+Docker Desktop and additional registry secrets are not required on the host.
+Pushing image-related changes to `16-cloud-shared-mlflow` runs **Build shared
+MLflow image** using the repository's built-in `GITHUB_TOKEN`. It publishes to:
 
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN` (a Docker Hub access token, not the account password)
+```text
+ghcr.io/karnage4/legal-aid-rag-mlflow:cloud-v1
+ghcr.io/karnage4/legal-aid-rag-mlflow:sha-<full-git-sha>
+```
 
-Run the **Build shared MLflow image** workflow and keep the Docker Hub
-repository public so Azure can pull it without storing another registry token.
-The workflow publishes both the chosen tag and the immutable Git commit SHA.
+In GitHub, open the resulting package settings and change its visibility to
+**Public**. That lets Azure pull it without storing a GitHub personal access
+token. Use the immutable SHA tag for the actual deployment and rollback.
 
 ## 3. Deploy through Azure Cloud Shell
 
 After extracting the seed package:
 
 ```bash
-IMAGE=docker.io/<dockerhub-user>/legal-aid-rag-mlflow:<git-sha> \
+IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-<full-git-sha> \
 LOCATION=<allowed-region> \
 SEED_DIR="$HOME/mlflow-seed" \
 bash deploy/azure/deploy-mlflow-containerapp.sh

@@ -2,7 +2,7 @@
 # Deploy the authenticated shared MLflow server from Azure Cloud Shell.
 #
 # First deployment requires a seed directory uploaded/extracted in Cloud Shell:
-#   IMAGE=docker.io/<user>/legal-aid-rag-mlflow:<tag> \
+#   IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-<full-git-sha> \
 #   LOCATION=<allowed-region> SEED_DIR="$HOME/mlflow-seed" \
 #   bash deploy/azure/deploy-mlflow-containerapp.sh
 set -euo pipefail
