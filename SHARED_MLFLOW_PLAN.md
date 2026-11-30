@@ -182,8 +182,17 @@ fixed/hybrid/top-5 profile and uses the quota-aware core scorer: three RAG
 predictions and one four-feedback judge call per dataset row. Evaluation runs
 now receive the same member, ERP, and execution-source tags as their traces.
 
-Twelve focused tests, Ruff, and Python compilation passed. Two live attempts
-stopped before creating an MLflow run: the first was denied outbound Pinecone
-access by the managed execution sandbox; the approved network retry reached
-Pinecone but received `401 Invalid API key`. Neither attempt called Groq. The
-live evaluation remains pending a refreshed `PINECONE_API_KEY`.
+The live shared evaluation is now complete. Run
+`0a277d0d613546fc917b24aba63ac7b1` contains three evaluated rows and four
+feedback values per row. Its mean scores are relevance `0.8833`, retrieval
+groundedness `0.8667`, retrieval relevance `0.8667`, and expected-fact
+coverage `0.4722`.
+
+Two diagnostic runs are deliberately retained and marked invalid. Run
+`c056e94bca32437bb42cd03df2d852e1` could not resolve the remote evaluation
+request IDs, while run `878365ba813043c3958201c20769582d` exposed that the
+saved child spans had no root and therefore yielded no standard retrieval
+context. The recovery runner reuses the already-generated traces, and the
+core scorer now safely reads the named retriever span for this known malformed
+remote-trace shape. A read-only pre-demo audit is available at
+`scripts/check_shared_mlflow_readiness.py`.

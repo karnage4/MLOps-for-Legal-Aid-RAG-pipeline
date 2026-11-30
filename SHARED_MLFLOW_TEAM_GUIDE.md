@@ -102,6 +102,21 @@ external judge provider:
 python -m scripts.recover_shared_mlflow_evaluation
 ```
 
+Before a demo, the host can run a read-only readiness audit. It verifies the
+health endpoint, both experiments, the three-record dataset, all seven judge
+registrations, the valid evaluation run and its four metrics, and the team
+identities observed on shared traces:
+
+```powershell
+python -m scripts.check_shared_mlflow_readiness `
+  --tracking-uri http://<TAILSCALE_MLFLOW_HOST>:5001
+```
+
+A `ready` result means the host-side MLflow assets are usable. Missing real
+member traces appear as warnings because they are a separate multi-device
+proof, not a server failure. Simulated traces are reported separately and do
+not satisfy that proof.
+
 ## Troubleshooting
 
 - **The private URL does not open:** confirm Tailscale is connected and the
