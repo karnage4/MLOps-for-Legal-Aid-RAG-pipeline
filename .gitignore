@@ -13,6 +13,8 @@ mlflow.db
 mlflow.db-*
 mlruns/
 artifacts/test-tmp/
+deploy/mlflow/seed/*
+!deploy/mlflow/seed/.gitkeep
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

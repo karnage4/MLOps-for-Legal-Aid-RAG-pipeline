@@ -1,0 +1,58 @@
+"""Tests for the authenticated cloud MLflow deployment assets."""
+
+import sqlite3
+from pathlib import Path
+
+from scripts.stage_mlflow_cloud_seed import stage_seed
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_stage_seed_uses_valid_sqlite_backup_and_copies_artifacts(tmp_path):
+    runtime = tmp_path / "runtime"
+    artifacts = runtime / "mlruns" / "1"
+    artifacts.mkdir(parents=True)
+    (artifacts / "proof.txt").write_text("proof", encoding="utf-8")
+    with sqlite3.connect(runtime / "mlflow.db") as database:
+        database.execute("CREATE TABLE proof (value TEXT)")
+        database.execute("INSERT INTO proof VALUES ('preserved')")
+
+    destination = tmp_path / "seed"
+    report = stage_seed(runtime, destination)
+
+    with sqlite3.connect(destination / "mlflow.db") as database:
+        assert database.execute("SELECT value FROM proof").fetchone()[0] == "preserved"
+        assert database.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert (destination / "mlruns" / "1" / "proof.txt").read_text() == "proof"
+    assert report["artifact_files"] == 1
+
+
+def test_cloud_image_requires_auth_and_single_worker():
+    dockerfile = (PROJECT_ROOT / "deploy" / "mlflow" / "Dockerfile").read_text()
+    entrypoint = (PROJECT_ROOT / "deploy" / "mlflow" / "entrypoint.sh").read_text()
+
+    assert "mlflow[auth]==3.17.2" in (
+        PROJECT_ROOT / "deploy" / "mlflow" / "requirements.txt"
+    ).read_text()
+    assert "USER mlflow" in dockerfile
+    assert "MLFLOW_AUTH_ADMIN_PASSWORD must be set" in entrypoint
+    assert "MLFLOW_FLASK_SERVER_SECRET_KEY must be set" in entrypoint
+    assert "--app-name basic-auth" in entrypoint
+    assert '"$data_dir/mlflow.db"' in entrypoint
+    assert "--workers 1" in entrypoint
+    assert "refusing an empty server" in entrypoint
+
+
+def test_azure_deployment_is_persistent_and_single_replica():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    assert "storageType: AzureFile" in script
+    assert "mountPath: /mlflow-data" in script
+    assert "minReplicas: 1" in script
+    assert "maxReplicas: 1" in script
+    assert "mlflow-admin-password" in script
+    assert "mlflow-flask-secret" in script
+    assert "First deployment requires SEED_DIR" in script

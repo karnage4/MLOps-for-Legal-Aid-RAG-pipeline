@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import sys
@@ -35,7 +36,13 @@ EXPECTED_MEMBERS = {
 
 
 def _health(tracking_uri: str) -> dict[str, Any]:
-    with urllib.request.urlopen(f"{tracking_uri.rstrip('/')}/health", timeout=10) as response:
+    request = urllib.request.Request(f"{tracking_uri.rstrip('/')}/health")
+    username = os.getenv("MLFLOW_TRACKING_USERNAME", "").strip()
+    password = os.getenv("MLFLOW_TRACKING_PASSWORD", "")
+    if username and password:
+        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        request.add_header("Authorization", f"Basic {token}")
+    with urllib.request.urlopen(request, timeout=10) as response:
         return {"http_status": response.status, "ok": response.status == 200}
 
 

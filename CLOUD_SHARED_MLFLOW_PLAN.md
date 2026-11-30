@@ -1,0 +1,68 @@
+# Cloud Shared MLflow Plan
+
+## Objective
+
+Move the verified local MLflow state to an authenticated Azure Container Apps
+service so all three members can log traces without depending on the host
+laptop or Tailscale. The Tailnet test remains useful as a fallback diagnostic,
+but it is no longer on the critical path.
+
+## Architecture
+
+```text
+team clients --HTTPS + basic auth--> Azure Container Apps (MLflow 3.17.2)
+                                         |
+                                         +--> Azure Files /mlflow-data
+                                              |- mlflow.db
+                                              |- basic_auth.db
+                                              `- mlruns/
+```
+
+This iteration intentionally uses one replica and SQLite because it must
+preserve the current database exactly and serves only three students. Azure
+Files supplies persistence across container revisions. PostgreSQL plus Blob
+Storage is the appropriate later upgrade for concurrent or production-scale
+use; it is not required to prove this milestone workflow.
+
+## Security constraints
+
+- MLflow runs with its built-in `basic-auth` application.
+- The admin password and Flask CSRF secret are Azure Container Apps secrets.
+- The public endpoint accepts only `*.azurecontainerapps.io` Host headers.
+- Clients use `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD` from
+  their local `.env`; credentials are never committed.
+- Exactly one replica is allowed because the backend is SQLite.
+
+## State preservation
+
+`scripts/stage_mlflow_cloud_seed.py` uses SQLite's online backup API, so the
+currently running private server does not need to be stopped. It writes only to
+`deploy/mlflow/seed/`, which is ignored by Git. The seed can be included in a
+local image build or packaged and uploaded directly to Azure Files. The GitHub
+Actions image intentionally contains no project data; it refuses to start
+against an empty mount, preventing accidental creation of a blank server.
+
+The historical experiment contains Windows file artifact URIs. Its traces,
+runs, metrics, datasets, and judges remain visible because they live in the
+database, but some old run-artifact links may remain host-specific. New shared
+experiment artifacts use the MLflow artifact proxy and are portable.
+
+## Execution phases
+
+- [x] Preserve and verify the private host baseline.
+- [x] Add an authenticated, seedable MLflow image definition.
+- [x] Stage the latest consistent database/artifact seed.
+- [ ] Build and locally test the image with authentication.
+- [ ] Push an immutable image tag to Docker Hub.
+- [ ] Create Azure Files storage and deploy one Container Apps replica.
+- [ ] Verify health, login, two experiments, dataset, judges, and valid run.
+- [ ] Configure Karam, Aadesh, and Rayyan as real cloud clients.
+- [ ] Record one smoke trace and one real RAG trace from each member.
+- [ ] Capture final evidence and create a post-deployment backup.
+
+## Acceptance criteria
+
+The cloud phase is complete only when the HTTPS URL requires authentication,
+the readiness audit passes against it, the historical and shared experiments
+are visible, and a trace written from a different device appears with that
+member's ERP and `test.simulated=false`.
