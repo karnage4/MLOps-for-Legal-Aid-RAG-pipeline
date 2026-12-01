@@ -116,6 +116,15 @@ if [[ "$env_mode" == "Express" ]]; then
   echo "  az containerapp env delete -n $ENVIRONMENT -g $RESOURCE_GROUP --yes" >&2
   exit 1
 fi
+# A conversion can keep the environment "Updating" after the mode has
+# changed; storage cannot be registered until it has finished.
+if [[ "$(env_property provisioningState)" != "Succeeded" ]]; then
+  echo "Waiting for $ENVIRONMENT to finish updating before adding storage..."
+  if ! wait_for_environment; then
+    echo "Rerun this script once the environment reports Succeeded; nothing was uploaded." >&2
+    exit 1
+  fi
+fi
 
 suffix="$(printf '%s' "$subscription_id" | sha256sum | cut -c1-8)"
 storage_account="${STORAGE_ACCOUNT:-legalaidmlf${suffix}}"
