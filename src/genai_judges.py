@@ -26,6 +26,7 @@ from src.mlflow_config import configure_mlflow
 
 
 DEFAULT_GROQ_JUDGE_MODEL = "openai/gpt-oss-20b"
+DEFAULT_AUTOMATIC_GATEWAY_ENDPOINT = "legal-aid-rag-groq-judge"
 JUDGE_NAMES = (
     "relevance_to_query",
     "retrieval_groundedness",
@@ -119,6 +120,21 @@ def build_judges(model: str | None = None) -> list[Any]:
             feedback_value_type=Literal["pass", "fail"],
             model=model_uri,
         ),
+    ]
+
+
+def build_automatic_judges(
+    endpoint_name: str = DEFAULT_AUTOMATIC_GATEWAY_ENDPOINT,
+) -> list[Any]:
+    """Build expectation-free online judges backed by MLflow AI Gateway."""
+    endpoint_name = endpoint_name.strip()
+    if not endpoint_name or ":/" in endpoint_name:
+        raise ValueError("endpoint_name must be a non-empty AI Gateway endpoint name")
+    model_uri = f"gateway:/{endpoint_name}"
+    return [
+        RelevanceToQuery(model=model_uri),
+        RetrievalGroundedness(model=model_uri),
+        RetrievalRelevance(model=model_uri),
     ]
 
 

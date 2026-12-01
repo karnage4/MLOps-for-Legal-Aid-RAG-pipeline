@@ -653,7 +653,7 @@ every successful new trace with:
 
 ```bash
 python -m scripts.manage_automatic_judges status
-python -m scripts.manage_automatic_judges enable --sample-rate 1.0
+python -m scripts.setup_automatic_judge_gateway
 python -m scripts.check_shared_mlflow_readiness --require-automatic-judges
 ```
 
@@ -662,6 +662,10 @@ This makes `relevance_to_query`, `retrieval_groundedness`, and
 asynchronous judge calls per matching trace and does not add latency to the
 user-facing request. The Azure server receives its Groq key through an Azure
 Container Apps secret; the key is not committed or copied into MLflow data.
+The setup command stores a separate encrypted Groq connection in MLflow AI
+Gateway, versions only the three online judges to use `gateway:/`, performs one
+minimal preflight, and then enables them. Existing direct-Groq judge versions
+and historical evaluation runs remain unchanged.
 
 Automatic evaluation has no curated ground truth, so `fact_coverage`, strict
 `correctness`, and `retrieval_sufficiency` are not enabled on arbitrary live

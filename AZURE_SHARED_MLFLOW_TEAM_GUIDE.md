@@ -190,7 +190,7 @@ from a configured client. This is a one-time shared-server action:
 
 ```powershell
 python -m scripts.manage_automatic_judges status
-python -m scripts.manage_automatic_judges enable --sample-rate 1.0
+python -m scripts.setup_automatic_judge_gateway
 python -m scripts.check_shared_mlflow_readiness --require-automatic-judges
 ```
 
@@ -200,6 +200,10 @@ three asynchronous judge calls per successful trace. `fact_coverage` is not an
 automatic live metric because live traces have no approved expected facts; it
 remains fractional in controlled evaluation (`supported facts / total facts`).
 Strict `correctness` remains an optional all-or-nothing diagnostic.
+
+The setup command creates an encrypted MLflow AI Gateway Groq connection,
+model definition, and endpoint before versioning and starting the three online
+judges. It is idempotent and never prints the provider key.
 
 If quota must be conserved, disable automatic evaluation with:
 
@@ -259,7 +263,7 @@ Confirm that the new trace contains:
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
 | Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |
-| Judges remain `STOPPED` | Enable command was not run against the Azure URL | Run `python -m scripts.manage_automatic_judges enable --sample-rate 1.0` once |
+| Judges remain `STOPPED` | Gateway setup command was not run against the Azure URL | Run `python -m scripts.setup_automatic_judge_gateway` once |
 | Active judge has no assessment | Trace is old, failed the successful-trace filter, or the server lacks its Groq secret | Submit a new successful trace and inspect Container Apps logs |
 | Historical artifact download fails | Old absolute Windows artifact URI | Use the trace/run metadata; new shared artifacts remain portable |
 | Docker is broken or unavailable | Not relevant to client operation | Continue with Python; the cloud image is already built |

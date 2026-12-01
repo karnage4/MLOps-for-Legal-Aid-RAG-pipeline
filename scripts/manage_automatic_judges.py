@@ -16,7 +16,7 @@ from typing import Any, Sequence
 from dotenv import load_dotenv
 from mlflow.genai.scorers import ScorerSamplingConfig, get_scorer
 
-from src.genai_judges import AUTOMATIC_JUDGE_NAMES
+from src.genai_judges import AUTOMATIC_JUDGE_NAMES, _judge_model
 from src.mlflow_config import configure_mlflow
 
 
@@ -28,6 +28,7 @@ def _scorer_report(scorer: Any) -> dict[str, Any]:
     return {
         "name": scorer.name,
         "version": scorer.scorer_version,
+        "model": _judge_model(scorer),
         "status": getattr(status, "value", str(status)),
         "sample_rate": scorer.sample_rate,
         "filter_string": scorer.filter_string,
@@ -54,6 +55,13 @@ def manage_automatic_judges(
     for name in judge_names:
         scorer = get_scorer(name=name, experiment_id=experiment_id)
         if action == "enable":
+            model = _judge_model(scorer) or ""
+            if not model.startswith("gateway:/"):
+                raise RuntimeError(
+                    f"Latest scorer {name!r} uses {model or 'no model'}, not an "
+                    "MLflow AI Gateway endpoint. Run "
+                    "`python -m scripts.setup_automatic_judge_gateway` first."
+                )
             scorer = scorer.start(
                 experiment_id=experiment_id,
                 sampling_config=ScorerSamplingConfig(

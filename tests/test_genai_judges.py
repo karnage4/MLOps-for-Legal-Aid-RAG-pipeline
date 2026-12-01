@@ -60,6 +60,18 @@ def test_build_judges_use_configured_model_and_limit_expectation_usage():
     )
 
 
+def test_build_automatic_judges_use_gateway_and_need_no_expectations():
+    judges = genai_judges.build_automatic_judges("online-judge")
+
+    assert tuple(judge.name for judge in judges) == genai_judges.AUTOMATIC_JUDGE_NAMES
+    assert all(
+        genai_judges._judge_model(judge) == "gateway:/online-judge"
+        for judge in judges
+    )
+    with pytest.raises(ValueError, match="endpoint_name"):
+        genai_judges.build_automatic_judges("gateway:/online-judge")
+
+
 def test_registration_reuses_identical_latest_version(monkeypatch):
     existing = FakeJudge("judge-a", {"model": "groq:/model"}, version=3)
     desired = FakeJudge("judge-a", {"model": "groq:/model"})

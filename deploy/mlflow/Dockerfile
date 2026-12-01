@@ -5,7 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=5000 \
     MLFLOW_DATA_DIR=/mlflow-data \
     MLFLOW_SERVER_ALLOWED_HOSTS=*.azurecontainerapps.io,localhost:* \
-    MLFLOW_AUTH_ADMIN_USERNAME=admin
+    MLFLOW_AUTH_ADMIN_USERNAME=admin \
+    MLFLOW_AUTH_CONFIG_PATH=/opt/mlflow/basic_auth.ini
 
 WORKDIR /opt/mlflow
 
@@ -16,6 +17,7 @@ RUN pip install --no-cache-dir -r /opt/mlflow/requirements.txt \
     && chown -R mlflow:mlflow /mlflow-data /seed /opt/mlflow
 
 COPY --chown=mlflow:mlflow seed/ /seed/
+COPY --chown=mlflow:mlflow basic_auth.ini /opt/mlflow/basic_auth.ini
 COPY --chown=mlflow:mlflow entrypoint.sh /opt/mlflow/entrypoint.sh
 RUN chmod 0555 /opt/mlflow/entrypoint.sh
 

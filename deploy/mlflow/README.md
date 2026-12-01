@@ -51,8 +51,12 @@ environment, provisions an Azure Files share, uploads the seed before starting
 the app, stores authentication values as Container Apps secrets, mounts the
 share, deploys one replica, and waits for an authenticated `/health` response.
 
-Use the same admin password on later deployments. The Flask secret is rotated
-by the deployment script; active browser sessions may need to log in again.
+Use the same admin password on later deployments. The Flask session secret and
+MLflow encryption passphrase are generated once and reused from Azure Container
+Apps on later revisions. The authentication database is stored on the mounted
+Azure Files volume, so teammate accounts, roles, and browser sessions survive
+container restarts and image updates. AI Gateway provider keys are encrypted in
+the MLflow database with the stable passphrase.
 
 ## 4. Verify from a client
 

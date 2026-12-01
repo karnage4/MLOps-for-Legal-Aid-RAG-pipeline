@@ -9,12 +9,24 @@ from src.genai_judges import AUTOMATIC_JUDGE_NAMES
 
 
 class FakeScorer:
-    def __init__(self, name, *, status="STOPPED", sample_rate=None, filter_string=None):
+    def __init__(
+        self,
+        name,
+        *,
+        status="STOPPED",
+        sample_rate=None,
+        filter_string=None,
+        model="gateway:/legal-aid-rag-groq-judge",
+    ):
         self.name = name
         self.scorer_version = 1
         self.status = SimpleNamespace(value=status)
         self.sample_rate = sample_rate
         self.filter_string = filter_string
+        self.model = model
+
+    def model_dump(self):
+        return {"builtin_scorer_pydantic_data": {"model": self.model}}
 
     def start(self, *, experiment_id, sampling_config):
         assert experiment_id == "2"
@@ -23,11 +35,14 @@ class FakeScorer:
             status="STARTED",
             sample_rate=sampling_config.sample_rate,
             filter_string=sampling_config.filter_string,
+            model=self.model,
         )
 
     def stop(self, *, experiment_id):
         assert experiment_id == "2"
-        return FakeScorer(self.name, status="STOPPED", sample_rate=0.0)
+        return FakeScorer(
+            self.name, status="STOPPED", sample_rate=0.0, model=self.model
+        )
 
 
 def _experiment():
@@ -79,6 +94,19 @@ def test_disable_stops_judges(monkeypatch):
 
     assert all(item["status"] == "STOPPED" for item in report["automatic_judges"])
     assert all(item["sample_rate"] == 0.0 for item in report["automatic_judges"])
+
+
+def test_enable_rejects_direct_provider_judge(monkeypatch):
+    monkeypatch.setattr(
+        manage_automatic_judges,
+        "get_scorer",
+        lambda *, name, experiment_id: FakeScorer(name, model="groq:/model"),
+    )
+
+    with pytest.raises(RuntimeError, match="AI Gateway"):
+        manage_automatic_judges.manage_automatic_judges(
+            "enable", experiment=_experiment(), judge_names=("relevance_to_query",)
+        )
 
 
 @pytest.mark.parametrize("sample_rate", [0, -0.1, 1.1])

@@ -82,11 +82,33 @@ admin_password_json="$(printf '%s' "$admin_password" \
   | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
 groq_api_key_json="$(printf '%s' "$groq_api_key" \
   | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
-flask_secret="$(openssl rand -hex 32)"
+app_exists=false
+if az containerapp show --name "$APP_NAME" \
+    --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
+  app_exists=true
+fi
+
+existing_secret() {
+  local secret_name="$1"
+  if [[ "$app_exists" != true ]]; then
+    return 0
+  fi
+  az containerapp secret list --name "$APP_NAME" \
+    --resource-group "$RESOURCE_GROUP" --show-values \
+    --query "[?name=='$secret_name'].value | [0]" --output tsv 2>/dev/null || true
+}
+
+# Reuse server cryptographic material across revisions. Rotating the Flask key
+# invalidates every browser session; rotating the KEK without an MLflow crypto
+# migration makes stored AI Gateway provider credentials unreadable.
+flask_secret="$(existing_secret mlflow-flask-secret)"
+crypto_kek="$(existing_secret mlflow-crypto-kek)"
+[[ -n "$flask_secret" ]] || flask_secret="$(openssl rand -hex 32)"
+[[ -n "$crypto_kek" ]] || crypto_kek="$(openssl rand -hex 32)"
 environment_id="$(az containerapp env show --name "$ENVIRONMENT" \
   --resource-group "$RESOURCE_GROUP" --query id --output tsv)"
 temp_yaml="$(mktemp)"
-trap 'rm -f "$temp_yaml"; unset admin_password groq_api_key flask_secret storage_key' EXIT
+trap 'rm -f "$temp_yaml"; unset admin_password groq_api_key flask_secret crypto_kek storage_key' EXIT
 
 cat >"$temp_yaml" <<YAML
 location: $LOCATION
@@ -107,6 +129,8 @@ properties:
         value: "$flask_secret"
       - name: groq-api-key
         value: $groq_api_key_json
+      - name: mlflow-crypto-kek
+        value: "$crypto_kek"
   template:
     containers:
       - name: mlflow
@@ -120,6 +144,10 @@ properties:
             secretRef: mlflow-flask-secret
           - name: GROQ_API_KEY
             secretRef: groq-api-key
+          - name: MLFLOW_CRYPTO_KEK_PASSPHRASE
+            secretRef: mlflow-crypto-kek
+          - name: MLFLOW_AUTH_CONFIG_PATH
+            value: "/opt/mlflow/basic_auth.ini"
           - name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION
             value: "true"
           - name: MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS
@@ -143,8 +171,7 @@ properties:
         storageName: $MOUNT_NAME
 YAML
 
-if az containerapp show --name "$APP_NAME" \
-    --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
+if [[ "$app_exists" == true ]]; then
   az containerapp update --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" \
     --yaml "$temp_yaml" --output none
 else
