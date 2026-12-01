@@ -28,6 +28,10 @@ SEED_DIR="${SEED_DIR:-}"
 SHARE_NAME="${SHARE_NAME:-mlflowdata}"
 MOUNT_NAME="${MOUNT_NAME:-mlflowstorage}"
 MIN_REPLICAS="${MIN_REPLICAS:-0}"
+# SQLite on an Azure Files (SMB) mount fails with "database is locked" unless
+# byte-range locks stay local to the container (nobrl). That is safe here
+# because at most one replica, with one MLflow server, ever uses the share.
+MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"
 
 # Cleans pasted keys (quotes, NAME= prefixes) and checks their prefix.
 source "$(dirname "${BASH_SOURCE[0]}")/read-key.sh"
@@ -259,6 +263,7 @@ $workload_profile_line
       - name: mlflowdata
         storageType: AzureFile
         storageName: $MOUNT_NAME
+        mountOptions: "$MOUNT_OPTIONS"
 YAML
 
 if az containerapp show --name "$APP_NAME" \

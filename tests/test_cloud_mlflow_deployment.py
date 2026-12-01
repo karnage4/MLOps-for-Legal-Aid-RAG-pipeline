@@ -51,6 +51,9 @@ def test_azure_deployment_is_persistent_and_single_replica():
 
     assert "storageType: AzureFile" in script
     assert "mountPath: /mlflow-data" in script
+    # SQLite on Azure Files reports "database is locked" without nobrl.
+    assert 'MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"' in script
+    assert 'mountOptions: "$MOUNT_OPTIONS"' in script
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
     assert "mlflow-flask-secret" in script
