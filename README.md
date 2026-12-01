@@ -646,10 +646,29 @@ pinned by Step 3 are `relevance_to_query:v1`, `retrieval_groundedness:v2`,
 `retrieval_relevance:v2`, `fact_coverage:v1`, `correctness:v1`,
 `retrieval_sufficiency:v1`, and `legal_answer_quality:v2`; registration reused
 the six existing definitions and added `fact_coverage` without inference.
-Open **GenAI -> Judges** in the
-`legal-aid-rag` experiment to inspect them. The UI's **Evaluating traces** setting is intentionally
-`OFF`; Step 3 invokes these registered versions explicitly on the managed
-dataset rather than continuously sampling production traces.
+Open **GenAI -> Judges** in the `legal-aid-rag` experiment to inspect them.
+The historical/local snapshot keeps **Evaluating traces** off. On the official
+shared Linux MLflow server, enable the three expectation-free RAG judges for
+every successful new trace with:
+
+```bash
+python -m scripts.manage_automatic_judges status
+python -m scripts.manage_automatic_judges enable --sample-rate 1.0
+python -m scripts.check_shared_mlflow_readiness --require-automatic-judges
+```
+
+This makes `relevance_to_query`, `retrieval_groundedness`, and
+`retrieval_relevance` automatic at a `1.0` sample rate. It uses three
+asynchronous judge calls per matching trace and does not add latency to the
+user-facing request. The Azure server receives its Groq key through an Azure
+Container Apps secret; the key is not committed or copied into MLflow data.
+
+Automatic evaluation has no curated ground truth, so `fact_coverage`, strict
+`correctness`, and `retrieval_sufficiency` are not enabled on arbitrary live
+queries. They continue to run in the controlled managed-dataset evaluation,
+where approved expectations exist. Use
+`python -m scripts.manage_automatic_judges disable` to stop the three online
+judges if quota must be conserved.
 
 `fact_coverage` prevents one omitted fact from collapsing an otherwise useful
 answer to zero. It reports `supported facts / total facts` as a 0–1 score and

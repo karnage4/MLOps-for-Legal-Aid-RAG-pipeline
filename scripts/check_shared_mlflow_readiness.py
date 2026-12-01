@@ -16,7 +16,7 @@ from mlflow.genai.datasets import search_datasets
 from mlflow.genai.scorers import get_scorer
 
 from src.genai_dataset import DATASET_NAME
-from src.genai_judges import JUDGE_NAMES
+from src.genai_judges import AUTOMATIC_JUDGE_NAMES, JUDGE_NAMES
 
 
 SHARED_EXPERIMENT = "legal-aid-rag-shared"
@@ -66,7 +66,12 @@ def _trace_identity_summary(traces: list[Any]) -> dict[str, Any]:
     }
 
 
-def run_checks(tracking_uri: str, valid_run_id: str = VALID_RUN_ID) -> dict[str, Any]:
+def run_checks(
+    tracking_uri: str,
+    valid_run_id: str = VALID_RUN_ID,
+    *,
+    require_automatic_judges: bool = False,
+) -> dict[str, Any]:
     """Return required checks and non-blocking team-proof warnings."""
     mlflow.set_tracking_uri(tracking_uri)
     client = mlflow.MlflowClient()
@@ -139,12 +144,28 @@ def run_checks(tracking_uri: str, valid_run_id: str = VALID_RUN_ID) -> dict[str,
         failures.append("Expected one managed dataset containing three records")
 
     judge_versions = {}
+    automatic_status = {}
     for name in JUDGE_NAMES:
         scorer = get_scorer(name=name, experiment_id=shared.experiment_id)
         judge_versions[name] = scorer.scorer_version
+        if name in AUTOMATIC_JUDGE_NAMES:
+            automatic_status[name] = {
+                "status": scorer.status.value,
+                "sample_rate": scorer.sample_rate,
+                "filter_string": scorer.filter_string,
+            }
     checks["judges"] = judge_versions
+    checks["automatic_judges"] = automatic_status
     if any(version is None for version in judge_versions.values()):
         failures.append("One or more registered judges has no version")
+    inactive = [
+        name
+        for name, state in automatic_status.items()
+        if state["status"] != "STARTED" or state["sample_rate"] != 1.0
+    ]
+    if inactive:
+        message = "Official automatic judges are not at 100%: " + ", ".join(inactive)
+        (failures if require_automatic_judges else warnings).append(message)
 
     return {
         "status": "ready" if not failures else "not-ready",
@@ -164,11 +185,20 @@ def main() -> None:
         help="Shared MLflow HTTP(S) URI; defaults to MLFLOW_TRACKING_URI",
     )
     parser.add_argument("--valid-run-id", default=VALID_RUN_ID)
+    parser.add_argument(
+        "--require-automatic-judges",
+        action="store_true",
+        help="Fail unless all official online judges are active at sample rate 1.0.",
+    )
     args = parser.parse_args()
     if not args.tracking_uri.startswith(("http://", "https://")):
         parser.error("Provide the shared HTTP(S) URI with --tracking-uri or .env")
 
-    report = run_checks(args.tracking_uri, args.valid_run_id)
+    report = run_checks(
+        args.tracking_uri,
+        args.valid_run_id,
+        require_automatic_judges=args.require_automatic_judges,
+    )
     print(json.dumps(report, indent=2))
     if report["status"] != "ready":
         sys.exit(1)

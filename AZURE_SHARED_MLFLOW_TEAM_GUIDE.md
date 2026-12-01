@@ -71,9 +71,11 @@ SEED_DIR="$HOME/mlflow-seed" \
 bash deploy/azure/deploy-mlflow-containerapp.sh
 ```
 
-The script asks for an MLflow admin password. Use at least 12 characters, keep
-it private, and store it in a password manager. Do not paste it into Git,
-screenshots, chat, reports, or source files.
+The script asks for two hidden values: an MLflow admin password (at least 12
+characters) and the Groq API key used by server-side automatic LLM judges.
+Keep both private and store them in a password manager. Do not paste either
+value into Git, screenshots, chat, reports, or source files. The deployment
+stores them as Azure Container Apps secrets.
 
 The script then:
 
@@ -81,7 +83,7 @@ The script then:
    environment;
 2. creates a persistent Azure Files share;
 3. uploads the existing MLflow database and artifacts;
-4. stores the authentication values as Azure secrets;
+4. stores MLflow authentication and the Groq judge key as Azure secrets;
 5. starts exactly one MLflow replica; and
 6. prints the final HTTPS URL after authenticated `/health` succeeds.
 
@@ -181,7 +183,31 @@ Expected result:
 - evaluation run `0a277d0d613546fc917b24aba63ac7b1` is completed with four
   aggregate metrics.
 
-### 4. Write the member's connectivity trace
+### 4. Enable official automatic evaluation
+
+Before the first official trace, one team member enables automatic evaluation
+from a configured client. This is a one-time shared-server action:
+
+```powershell
+python -m scripts.manage_automatic_judges status
+python -m scripts.manage_automatic_judges enable --sample-rate 1.0
+python -m scripts.check_shared_mlflow_readiness --require-automatic-judges
+```
+
+The enabled judges are `relevance_to_query`, `retrieval_groundedness`, and
+`retrieval_relevance`, filtered to successful traces. A 100% sample rate means
+three asynchronous judge calls per successful trace. `fact_coverage` is not an
+automatic live metric because live traces have no approved expected facts; it
+remains fractional in controlled evaluation (`supported facts / total facts`).
+Strict `correctness` remains an optional all-or-nothing diagnostic.
+
+If quota must be conserved, disable automatic evaluation with:
+
+```powershell
+python -m scripts.manage_automatic_judges disable
+```
+
+### 5. Write the member's connectivity trace
 
 Run:
 
@@ -200,7 +226,7 @@ The command prints a trace ID. Confirm that it reports:
 Open `<AZURE_MLFLOW_URL>` in a browser, sign in, open
 `legal-aid-rag-shared`, and confirm that the same trace is visible.
 
-### 5. Run a real RAG query
+### 6. Run a real RAG query
 
 The real application also needs valid `PINECONE_API_KEY` and `GROQ_API_KEY`
 values in the member's local `.env`. Keep the MLflow variables above in the
@@ -233,6 +259,8 @@ Confirm that the new trace contains:
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
 | Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |
+| Judges remain `STOPPED` | Enable command was not run against the Azure URL | Run `python -m scripts.manage_automatic_judges enable --sample-rate 1.0` once |
+| Active judge has no assessment | Trace is old, failed the successful-trace filter, or the server lacks its Groq secret | Submit a new successful trace and inspect Container Apps logs |
 | Historical artifact download fails | Old absolute Windows artifact URI | Use the trace/run metadata; new shared artifacts remain portable |
 | Docker is broken or unavailable | Not relevant to client operation | Continue with Python; the cloud image is already built |
 

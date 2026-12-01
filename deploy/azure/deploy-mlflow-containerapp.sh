@@ -73,13 +73,20 @@ if (( ${#admin_password} < 12 )); then
   echo "Admin password must be at least 12 characters." >&2
   exit 1
 fi
+read -r -s -p "Groq API key for automatic MLflow judges: " groq_api_key; echo
+if (( ${#groq_api_key} < 20 )); then
+  echo "Groq API key is missing or unexpectedly short." >&2
+  exit 1
+fi
 admin_password_json="$(printf '%s' "$admin_password" \
+  | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
+groq_api_key_json="$(printf '%s' "$groq_api_key" \
   | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
 flask_secret="$(openssl rand -hex 32)"
 environment_id="$(az containerapp env show --name "$ENVIRONMENT" \
   --resource-group "$RESOURCE_GROUP" --query id --output tsv)"
 temp_yaml="$(mktemp)"
-trap 'rm -f "$temp_yaml"; unset admin_password flask_secret storage_key' EXIT
+trap 'rm -f "$temp_yaml"; unset admin_password groq_api_key flask_secret storage_key' EXIT
 
 cat >"$temp_yaml" <<YAML
 location: $LOCATION
@@ -98,6 +105,8 @@ properties:
         value: $admin_password_json
       - name: mlflow-flask-secret
         value: "$flask_secret"
+      - name: groq-api-key
+        value: $groq_api_key_json
   template:
     containers:
       - name: mlflow
@@ -109,6 +118,12 @@ properties:
             secretRef: mlflow-admin-password
           - name: MLFLOW_FLASK_SERVER_SECRET_KEY
             secretRef: mlflow-flask-secret
+          - name: GROQ_API_KEY
+            secretRef: groq-api-key
+          - name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION
+            value: "true"
+          - name: MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS
+            value: "true"
           - name: MLFLOW_SERVER_ALLOWED_HOSTS
             value: "*.azurecontainerapps.io,localhost:*"
           - name: PORT

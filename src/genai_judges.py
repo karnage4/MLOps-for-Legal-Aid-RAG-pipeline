@@ -47,6 +47,17 @@ CORE_JUDGE_NAMES = (
     "fact_coverage",
 )
 
+# Automatic evaluation has no curated ground truth. These judges can therefore
+# score every successful live RAG trace without an ``expectations`` payload.
+# ``fact_coverage`` remains part of the controlled/offline core evaluation,
+# where the approved expected facts are available. Strict ``correctness`` is an
+# all-or-nothing diagnostic and is deliberately not an official online signal.
+AUTOMATIC_JUDGE_NAMES = (
+    "relevance_to_query",
+    "retrieval_groundedness",
+    "retrieval_relevance",
+)
+
 LEGAL_ANSWER_QUALITY_INSTRUCTIONS = """
 Evaluate the response using only {{ inputs }} and {{ outputs }}.
 Return "pass" only when all of the following are true:
