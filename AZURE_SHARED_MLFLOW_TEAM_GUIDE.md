@@ -96,7 +96,8 @@ The script then:
 3. uploads the existing MLflow database and artifacts;
 4. stores MLflow authentication and the Groq judge key as Azure secrets;
 5. runs at most one MLflow replica (1 vCPU, 2 GiB, MLflow's `executor` job
-   engine, Azure Files mounted with `nobrl` for SQLite), which sleeps when idle
+   engine, Azure Files mounted with `nobrl` for SQLite and owned by the image's
+   `mlflow` user so artifact uploads work), which sleeps when idle
    (see below); and
 6. prints the final HTTPS URL after authenticated `/health` succeeds.
 
@@ -299,7 +300,9 @@ Confirm that the new trace contains:
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
 | Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |
+| Client logs `Failed to send trace to MLflow backend ... too many 500 error responses` for `traces.json` | The share was mounted without `uid=10001,gid=10001`, so the server could not `chmod` uploaded artifacts (the trace's metadata and spans still reach the database) | Redeploy with the current script (no `SEED_DIR`, same admin password); its default mount options fix this |
 | Judges remain `STOPPED` | Enable command was not run against the Azure URL | Run `python -m scripts.manage_automatic_judges enable --sample-rate 1.0` once |
+| Enable fails: `Scorer 'relevance_to_query' does not use a gateway model` | MLflow 3.17 runs automatic judges only through an MLflow AI Gateway endpoint on the server. The judges are registered with direct `groq:/` models | Open team decision (see `MLOPS_LOG.md`); until then score traces with the controlled evaluation |
 | Active judge has no assessment | Trace is old, failed the successful-trace filter, or the server lacks its Groq secret | Submit a new successful trace and inspect Container Apps logs |
 | Historical artifact download fails | Old absolute Windows artifact URI | Use the trace/run metadata; new shared artifacts remain portable |
 | Docker is broken or unavailable | Not relevant to client operation | Continue with Python; the cloud image is already built |

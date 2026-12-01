@@ -63,8 +63,11 @@ engine starts a consumer process for each of its six job types plus a periodic
 consumer and a runner (about 225 MB each), which got the replica OOM-killed at
 1 GiB; the executor engine runs one scheduler and a short-lived subprocess per
 judge job, while the periodic online-scoring scheduler still runs. The share is
-mounted with `nobrl`, which SQLite on Azure Files needs to avoid
-`database is locked`.
+mounted with `uid=10001,gid=10001,nobrl`. SQLite on Azure Files needs `nobrl`
+to avoid `database is locked`. `uid`/`gid` make the share's files belong to the
+image's non-root `mlflow` user. Without them the files appear owned by root, and
+MLflow's `chmod` of every uploaded artifact fails, so trace and run artifact
+uploads return HTTP 500 while database writes still succeed.
 
 The replica sleeps (scales to zero) about five minutes after the last request
 and wakes on the next one, to save Azure for Students credit. Set

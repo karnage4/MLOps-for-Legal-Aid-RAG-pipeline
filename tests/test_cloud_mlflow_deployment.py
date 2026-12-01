@@ -1,5 +1,6 @@
 """Tests for the authenticated cloud MLflow deployment assets."""
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -51,9 +52,18 @@ def test_azure_deployment_is_persistent_and_single_replica():
 
     assert "storageType: AzureFile" in script
     assert "mountPath: /mlflow-data" in script
-    # SQLite on Azure Files reports "database is locked" without nobrl.
-    assert 'MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"' in script
+    # SQLite on Azure Files reports "database is locked" without nobrl, and
+    # artifact uploads fail (MLflow chmods them) unless the share's files are
+    # owned by the image's non-root user.
+    assert (
+        'MOUNT_OPTIONS="${MOUNT_OPTIONS:-uid=$MLFLOW_UID,gid=$MLFLOW_UID,nobrl}"'
+        in script
+    )
     assert 'mountOptions: "$MOUNT_OPTIONS"' in script
+    dockerfile = (PROJECT_ROOT / "deploy" / "mlflow" / "Dockerfile").read_text()
+    uid = re.search(r'MLFLOW_UID="\$\{MLFLOW_UID:-(\d+)\}"', script).group(1)
+    assert f"useradd --create-home --uid {uid} mlflow" in dockerfile
+    assert "USER mlflow" in dockerfile
     # The default Huey job engine's per-job-type consumers exceeded 1 GiB.
     assert 'JOB_EXECUTION_ENGINE="${JOB_EXECUTION_ENGINE:-executor}"' in script
     assert "MLFLOW_SERVER_JOB_EXECUTION_ENGINE" in script

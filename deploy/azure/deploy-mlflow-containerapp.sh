@@ -31,7 +31,12 @@ MIN_REPLICAS="${MIN_REPLICAS:-0}"
 # SQLite on an Azure Files (SMB) mount fails with "database is locked" unless
 # byte-range locks stay local to the container (nobrl). That is safe here
 # because at most one replica, with one MLflow server, ever uses the share.
-MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"
+# SMB files otherwise appear owned by root, and MLflow (which runs as the
+# image's non-root "mlflow" user, uid 10001) chmods every uploaded artifact,
+# so trace and run artifact uploads failed with HTTP 500 (EPERM) while
+# database writes still worked. uid/gid make the share's files the server's.
+MLFLOW_UID="${MLFLOW_UID:-10001}"
+MOUNT_OPTIONS="${MOUNT_OPTIONS:-uid=$MLFLOW_UID,gid=$MLFLOW_UID,nobrl}"
 # MLflow 3.17's default (Huey) job engine starts one consumer process per job
 # type (six) plus a periodic-task consumer and a runner, each about 225 MB, so
 # the replica was OOM-killed (exit 137) at 1 GiB. The "executor" engine runs
