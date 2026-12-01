@@ -11,10 +11,16 @@
 # Students credit; the next request wakes it in roughly a minute and the data
 # stays on Azure Files. MIN_REPLICAS=1 keeps it always on (for a demo or a long
 # automatic-judging session); it never runs more than one replica (SQLite).
+#
+# Environment: MLflow gets its own workload-profiles environment. The API's
+# environment (legal-aid-rag-env) is an Azure Container Apps "Express"
+# environment, and Express cannot mount Azure Files, so SQLite would not
+# persist there. The script checks storage support before it uploads data or
+# creates the app, and stops cleanly if the environment turns out to be Express.
 set -euo pipefail
 
 RESOURCE_GROUP="${RESOURCE_GROUP:-legal-aid-rag-rg}"
-ENVIRONMENT="${ENVIRONMENT:-legal-aid-rag-env}"
+ENVIRONMENT="${ENVIRONMENT:-legal-aid-rag-mlflow-env}"
 APP_NAME="${APP_NAME:-legal-aid-rag-mlflow}"
 LOCATION="${LOCATION:-}"
 IMAGE="${IMAGE:-}"
@@ -46,8 +52,12 @@ az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
 
 if ! az containerapp env show --name "$ENVIRONMENT" \
     --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
+  echo "Creating the storage-capable environment $ENVIRONMENT (a few minutes)..."
+  # Workload profiles (Consumption) support Azure Files and scale to zero;
+  # Express environments support neither workload profiles nor Azure Files.
   az containerapp env create --name "$ENVIRONMENT" \
-    --resource-group "$RESOURCE_GROUP" --location "$LOCATION" --output none
+    --resource-group "$RESOURCE_GROUP" --location "$LOCATION" \
+    --enable-workload-profiles true --logs-destination none --output none
 fi
 
 subscription_id="$(az account show --query id --output tsv)"
@@ -64,12 +74,32 @@ storage_key="$(az storage account keys list --account-name "$storage_account" \
   --resource-group "$RESOURCE_GROUP" --query '[0].value' --output tsv)"
 az storage share create --name "$SHARE_NAME" --account-name "$storage_account" \
   --account-key "$storage_key" --quota 5 --output none
-az containerapp env storage set --name "$ENVIRONMENT" \
-  --resource-group "$RESOURCE_GROUP" --storage-name "$MOUNT_NAME" \
-  --storage-type AzureFile --access-mode ReadWrite \
-  --azure-file-account-name "$storage_account" \
-  --azure-file-account-key "$storage_key" \
-  --azure-file-share-name "$SHARE_NAME" --output none
+if ! storage_output="$(az containerapp env storage set --name "$ENVIRONMENT" \
+    --resource-group "$RESOURCE_GROUP" --storage-name "$MOUNT_NAME" \
+    --storage-type AzureFile --access-mode ReadWrite \
+    --azure-file-account-name "$storage_account" \
+    --azure-file-account-key "$storage_key" \
+    --azure-file-share-name "$SHARE_NAME" --output none 2>&1)"; then
+  storage_output="${storage_output//"$storage_key"/<storage-key>}"
+  if grep -q "ExpressEnvironmentResourceNotSupported" <<<"$storage_output"; then
+    echo "Environment $ENVIRONMENT is an Azure Container Apps Express environment," >&2
+    echo "which cannot mount Azure Files, so MLflow's database would not persist." >&2
+    echo "Stopped before uploading data or creating the app. Environment details:" >&2
+    az containerapp env show --name "$ENVIRONMENT" --resource-group "$RESOURCE_GROUP" \
+      --query "{workloadProfiles: properties.workloadProfiles, kind: kind}" \
+      --output json >&2 || true
+  else
+    echo "$storage_output" >&2
+  fi
+  exit 1
+fi
+workload_profiles="$(az containerapp env show --name "$ENVIRONMENT" \
+  --resource-group "$RESOURCE_GROUP" \
+  --query "properties.workloadProfiles[].name" --output tsv 2>/dev/null || true)"
+workload_profile_line=""
+if grep -qx "Consumption" <<<"$workload_profiles"; then
+  workload_profile_line="  workloadProfileName: Consumption"
+fi
 
 if [[ -n "$SEED_DIR" ]]; then
   echo "Uploading the MLflow snapshot to Azure Files..."
@@ -104,6 +134,7 @@ location: $LOCATION
 name: $APP_NAME
 properties:
   managedEnvironmentId: $environment_id
+$workload_profile_line
   configuration:
     activeRevisionsMode: Single
     ingress:

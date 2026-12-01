@@ -71,6 +71,24 @@ def test_azure_deployment_sleeps_when_idle_by_default():
     assert "--min-replicas 1" in script
 
 
+def test_azure_deployment_uses_a_storage_capable_environment():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    # The API's Express environment cannot mount Azure Files.
+    assert 'ENVIRONMENT="${ENVIRONMENT:-legal-aid-rag-mlflow-env}"' in script
+    assert "--enable-workload-profiles true" in script
+    assert "--logs-destination none" in script
+    assert "ExpressEnvironmentResourceNotSupported" in script
+    assert "Stopped before uploading data or creating the app" in script
+    assert "workloadProfileName: Consumption" in script
+    # The storage check runs before any data upload or app creation.
+    assert script.index("ExpressEnvironmentResourceNotSupported") < script.index(
+        "az storage file upload-batch"
+    )
+
+
 def test_azure_deployment_cleans_the_pasted_groq_key():
     script = (
         PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"

@@ -83,8 +83,11 @@ Azure Container Apps secrets.
 
 The script then:
 
-1. creates or reuses the existing Azure resource group and Container Apps
-   environment;
+1. reuses the existing resource group and creates (or reuses) a separate
+   workload-profiles Container Apps environment, `legal-aid-rag-mlflow-env`.
+   The API's environment is an Azure Container Apps **Express** environment,
+   which cannot mount Azure Files; the script checks storage support before it
+   uploads anything and stops cleanly if the environment is Express;
 2. creates a persistent Azure Files share;
 3. uploads the existing MLflow database and artifacts;
 4. stores MLflow authentication and the Groq judge key as Azure secrets;
@@ -283,6 +286,7 @@ Confirm that the new trace contains:
 | --- | --- | --- |
 | Browser shows a login prompt | Expected basic authentication | Enter the MLflow username/password |
 | HTTP 401 | Missing or incorrect client credentials | Recheck the three MLflow credential variables and restart the terminal |
+| Deployment stops with `ExpressEnvironmentResourceNotSupported` | The target environment is an Express environment, which cannot mount Azure Files | Use the default `legal-aid-rag-mlflow-env` (do not set `ENVIRONMENT=legal-aid-rag-env`); if the new environment is also reported as Express, keep its printed details and do not deploy without persistent storage |
 | Readiness cannot find the server | Wrong tracking URL | Copy the exact HTTPS URL printed by the deployment script |
 | First request is slow or the browser waits | The server was asleep (scaled to zero) and is waking | Wait about a minute; the scripts wait automatically |
 | Judges did not score a trace | The server went to sleep before scoring it | Keep it awake with `--min-replicas 1` during judging sessions and demos |
