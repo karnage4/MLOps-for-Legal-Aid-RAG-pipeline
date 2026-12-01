@@ -73,9 +73,13 @@ bash deploy/azure/deploy-mlflow-containerapp.sh
 
 The script asks for two hidden values: an MLflow admin password (at least 12
 characters) and the Groq API key used by server-side automatic LLM judges.
-Keep both private and store them in a password manager. Do not paste either
-value into Git, screenshots, chat, reports, or source files. The deployment
-stores them as Azure Container Apps secrets.
+Use only letters, digits, and dashes in the password, because spaces, `#`,
+`$`, or quotes can break `.env` parsing on the clients. For the Groq key, paste
+only the value after `GROQ_API_KEY=`; the script removes stray quotes or a
+`GROQ_API_KEY=` prefix and rejects anything not starting with `gsk_`. Keep both
+private and store them in a password manager. Do not paste either value into
+Git, screenshots, chat, reports, or source files. The deployment stores them as
+Azure Container Apps secrets.
 
 The script then:
 
@@ -84,8 +88,29 @@ The script then:
 2. creates a persistent Azure Files share;
 3. uploads the existing MLflow database and artifacts;
 4. stores MLflow authentication and the Groq judge key as Azure secrets;
-5. starts exactly one MLflow replica; and
+5. runs at most one MLflow replica, which sleeps when idle (see below); and
 6. prints the final HTTPS URL after authenticated `/health` succeeds.
+
+### 5. Sleep and wake (saving Azure for Students credit)
+
+By default the server **scales to zero** about five minutes after its last
+request, so it uses no compute while nobody is working; the database stays on
+Azure Files. The next request (browser, readiness check, smoke test, or the
+RAG app logging a trace) wakes it, which takes roughly a minute. The client
+scripts in this repository wait for it to wake.
+
+Automatic judges run inside the server, so they only score traces while it is
+awake. For a demo or a long automatic-judging session, keep it awake from
+Cloud Shell, then let it sleep again afterwards:
+
+```bash
+az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 1   # always on
+az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 0   # sleep when idle
+```
+
+To deploy it always-on from the start, add `MIN_REPLICAS=1` to the deployment
+command. To stop it completely (no automatic wake-up), use Azure Portal >
+`legal-aid-rag-mlflow` > **Stop**; **Start** restores it with the same data.
 
 Record the printed URL as `<AZURE_MLFLOW_URL>`. It resembles:
 
@@ -173,6 +198,9 @@ Run:
 python -m scripts.check_shared_mlflow_readiness
 ```
 
+If the server was asleep, this first waits for it to wake (up to four minutes;
+change with `--wake-timeout <seconds>`).
+
 Expected result:
 
 - `status` is `ready`;
@@ -256,6 +284,8 @@ Confirm that the new trace contains:
 | Browser shows a login prompt | Expected basic authentication | Enter the MLflow username/password |
 | HTTP 401 | Missing or incorrect client credentials | Recheck the three MLflow credential variables and restart the terminal |
 | Readiness cannot find the server | Wrong tracking URL | Copy the exact HTTPS URL printed by the deployment script |
+| First request is slow or the browser waits | The server was asleep (scaled to zero) and is waking | Wait about a minute; the scripts wait automatically |
+| Judges did not score a trace | The server went to sleep before scoring it | Keep it awake with `--min-replicas 1` during judging sessions and demos |
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
 | Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |

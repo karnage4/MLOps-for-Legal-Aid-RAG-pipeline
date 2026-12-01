@@ -9,7 +9,11 @@ import os
 import mlflow
 from dotenv import load_dotenv
 
-from src.mlflow_config import apply_current_trace_identity, configure_mlflow
+from src.mlflow_config import (
+    apply_current_trace_identity,
+    configure_mlflow,
+    wait_for_tracking_server,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,6 +31,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     load_dotenv()
+    health = wait_for_tracking_server()  # wakes a scaled-to-zero server
+    if not health["ok"]:
+        raise RuntimeError(f"MLflow /health check failed: {health}")
     configure_mlflow()
     with mlflow.start_span(name="shared_mlflow_client_smoke") as span:
         apply_current_trace_identity()

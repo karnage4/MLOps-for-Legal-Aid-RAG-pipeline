@@ -5,6 +5,12 @@
 #   IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-<full-git-sha> \
 #   LOCATION=<allowed-region> SEED_DIR="$HOME/mlflow-seed" \
 #   bash deploy/azure/deploy-mlflow-containerapp.sh
+#
+# Scaling: by default the server sleeps (scales to zero) about five minutes
+# after its last request, so an idle server uses no compute from the Azure for
+# Students credit; the next request wakes it in roughly a minute and the data
+# stays on Azure Files. MIN_REPLICAS=1 keeps it always on (for a demo or a long
+# automatic-judging session); it never runs more than one replica (SQLite).
 set -euo pipefail
 
 RESOURCE_GROUP="${RESOURCE_GROUP:-legal-aid-rag-rg}"
@@ -15,9 +21,17 @@ IMAGE="${IMAGE:-}"
 SEED_DIR="${SEED_DIR:-}"
 SHARE_NAME="${SHARE_NAME:-mlflowdata}"
 MOUNT_NAME="${MOUNT_NAME:-mlflowstorage}"
+MIN_REPLICAS="${MIN_REPLICAS:-0}"
+
+# Cleans pasted keys (quotes, NAME= prefixes) and checks their prefix.
+source "$(dirname "${BASH_SOURCE[0]}")/read-key.sh"
 
 if [[ -z "$IMAGE" || -z "$LOCATION" ]]; then
   echo "Set IMAGE and LOCATION before running this script." >&2
+  exit 1
+fi
+if [[ "$MIN_REPLICAS" != 0 && "$MIN_REPLICAS" != 1 ]]; then
+  echo "MIN_REPLICAS must be 0 (sleep when idle) or 1 (always on)." >&2
   exit 1
 fi
 if [[ -n "$SEED_DIR" && ! -f "$SEED_DIR/mlflow.db" ]]; then
@@ -73,11 +87,8 @@ if (( ${#admin_password} < 12 )); then
   echo "Admin password must be at least 12 characters." >&2
   exit 1
 fi
-read -r -s -p "Groq API key for automatic MLflow judges: " groq_api_key; echo
-if (( ${#groq_api_key} < 20 )); then
-  echo "Groq API key is missing or unexpectedly short." >&2
-  exit 1
-fi
+echo "Groq API key for the automatic MLflow judges (the GROQ_API_KEY value):" >&2
+groq_api_key="$(read_key GROQ_API_KEY gsk_)"
 admin_password_json="$(printf '%s' "$admin_password" \
   | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')"
 groq_api_key_json="$(printf '%s' "$groq_api_key" \
@@ -135,8 +146,13 @@ properties:
           - volumeName: mlflowdata
             mountPath: /mlflow-data
     scale:
-      minReplicas: 1
+      minReplicas: $MIN_REPLICAS
       maxReplicas: 1
+      rules:
+        - name: http-wake
+          http:
+            metadata:
+              concurrentRequests: "10"
     volumes:
       - name: mlflowdata
         storageType: AzureFile
@@ -161,6 +177,13 @@ for _ in $(seq 1 36); do
       --user "admin:$admin_password" "$url/health" >/dev/null; then
     echo "Shared MLflow is healthy: $url"
     echo "Set MLFLOW_TRACKING_URI=$url on each client."
+    if [[ "$MIN_REPLICAS" == 0 ]]; then
+      echo "It sleeps about 5 minutes after the last request; the next request wakes it."
+      echo "Keep it awake (demo):  az containerapp update -n $APP_NAME -g $RESOURCE_GROUP --min-replicas 1"
+      echo "Let it sleep again:    az containerapp update -n $APP_NAME -g $RESOURCE_GROUP --min-replicas 0"
+    else
+      echo "It is always on (MIN_REPLICAS=1) and uses credit continuously."
+    fi
     exit 0
   fi
   sleep 10

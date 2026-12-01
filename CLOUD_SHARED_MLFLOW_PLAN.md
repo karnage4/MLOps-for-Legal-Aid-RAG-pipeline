@@ -31,7 +31,10 @@ use; it is not required to prove this milestone workflow.
 - The public endpoint accepts only `*.azurecontainerapps.io` Host headers.
 - Clients use `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD` from
   their local `.env`; credentials are never committed.
-- Exactly one replica is allowed because the backend is SQLite.
+- At most one replica runs because the backend is SQLite. To save Azure for
+  Students credit it scales to zero about five minutes after the last request
+  and wakes on the next one (`MIN_REPLICAS=1` or `--min-replicas 1` keeps it
+  always on for demos and automatic-judging sessions).
 
 ## State preservation
 

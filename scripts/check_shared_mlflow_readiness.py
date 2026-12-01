@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import sys
-import urllib.request
 from typing import Any
 
 import mlflow
@@ -17,6 +15,7 @@ from mlflow.genai.scorers import get_scorer
 
 from src.genai_dataset import DATASET_NAME
 from src.genai_judges import AUTOMATIC_JUDGE_NAMES, JUDGE_NAMES
+from src.mlflow_config import DEFAULT_WAKE_TIMEOUT_SECONDS, wait_for_tracking_server
 
 
 SHARED_EXPERIMENT = "legal-aid-rag-shared"
@@ -35,15 +34,11 @@ EXPECTED_MEMBERS = {
 }
 
 
-def _health(tracking_uri: str) -> dict[str, Any]:
-    request = urllib.request.Request(f"{tracking_uri.rstrip('/')}/health")
-    username = os.getenv("MLFLOW_TRACKING_USERNAME", "").strip()
-    password = os.getenv("MLFLOW_TRACKING_PASSWORD", "")
-    if username and password:
-        token = base64.b64encode(f"{username}:{password}".encode()).decode()
-        request.add_header("Authorization", f"Basic {token}")
-    with urllib.request.urlopen(request, timeout=10) as response:
-        return {"http_status": response.status, "ok": response.status == 200}
+def _health(
+    tracking_uri: str, wake_timeout: float = DEFAULT_WAKE_TIMEOUT_SECONDS
+) -> dict[str, Any]:
+    """Wake the scale-to-zero server if needed, then report its /health."""
+    return wait_for_tracking_server(tracking_uri, timeout=wake_timeout)
 
 
 def _trace_identity_summary(traces: list[Any]) -> dict[str, Any]:
@@ -71,6 +66,7 @@ def run_checks(
     valid_run_id: str = VALID_RUN_ID,
     *,
     require_automatic_judges: bool = False,
+    wake_timeout: float = DEFAULT_WAKE_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Return required checks and non-blocking team-proof warnings."""
     mlflow.set_tracking_uri(tracking_uri)
@@ -80,7 +76,7 @@ def run_checks(
     warnings: list[str] = []
 
     try:
-        checks["health"] = _health(tracking_uri)
+        checks["health"] = _health(tracking_uri, wake_timeout)
         if not checks["health"]["ok"]:
             failures.append("MLflow /health did not return HTTP 200")
     except Exception as error:
@@ -190,6 +186,12 @@ def main() -> None:
         action="store_true",
         help="Fail unless all official online judges are active at sample rate 1.0.",
     )
+    parser.add_argument(
+        "--wake-timeout",
+        type=float,
+        default=DEFAULT_WAKE_TIMEOUT_SECONDS,
+        help="Seconds to wait for a sleeping (scaled-to-zero) server to wake.",
+    )
     args = parser.parse_args()
     if not args.tracking_uri.startswith(("http://", "https://")):
         parser.error("Provide the shared HTTP(S) URI with --tracking-uri or .env")
@@ -198,6 +200,7 @@ def main() -> None:
         args.tracking_uri,
         args.valid_run_id,
         require_automatic_judges=args.require_automatic_judges,
+        wake_timeout=args.wake_timeout,
     )
     print(json.dumps(report, indent=2))
     if report["status"] != "ready":

@@ -51,8 +51,30 @@ def test_azure_deployment_is_persistent_and_single_replica():
 
     assert "storageType: AzureFile" in script
     assert "mountPath: /mlflow-data" in script
-    assert "minReplicas: 1" in script
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
     assert "mlflow-flask-secret" in script
     assert "First deployment requires SEED_DIR" in script
+
+
+def test_azure_deployment_sleeps_when_idle_by_default():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    assert 'MIN_REPLICAS="${MIN_REPLICAS:-0}"' in script
+    assert "minReplicas: $MIN_REPLICAS" in script
+    assert "minReplicas: 1" not in script
+    assert "MIN_REPLICAS must be 0 (sleep when idle) or 1 (always on)" in script
+    # An HTTP rule lets a request wake the scaled-to-zero server.
+    assert "concurrentRequests" in script
+    assert "--min-replicas 1" in script
+
+
+def test_azure_deployment_cleans_the_pasted_groq_key():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    assert 'source "$(dirname "${BASH_SOURCE[0]}")/read-key.sh"' in script
+    assert "read_key GROQ_API_KEY gsk_" in script

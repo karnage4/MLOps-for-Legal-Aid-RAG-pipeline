@@ -49,7 +49,14 @@ bash deploy/azure/deploy-mlflow-containerapp.sh
 The script creates or reuses the existing resource group and Container Apps
 environment, provisions an Azure Files share, uploads the seed before starting
 the app, stores authentication values as Container Apps secrets, mounts the
-share, deploys one replica, and waits for an authenticated `/health` response.
+share, deploys at most one replica, and waits for an authenticated `/health`
+response.
+
+The replica sleeps (scales to zero) about five minutes after the last request
+and wakes on the next one, to save Azure for Students credit. Set
+`MIN_REPLICAS=1` in the deployment command, or run
+`az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 1`,
+to keep it always on for demos or automatic-judging sessions.
 
 Use the same admin password on later deployments. The Flask secret is rotated
 by the deployment script; active browser sessions may need to log in again.
