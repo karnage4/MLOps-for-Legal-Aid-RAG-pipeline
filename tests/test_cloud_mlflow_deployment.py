@@ -43,6 +43,12 @@ def test_cloud_image_requires_auth_and_single_worker():
     assert '"$data_dir/mlflow.db"' in entrypoint
     assert "--workers 1" in entrypoint
     assert "refusing an empty server" in entrypoint
+    assert "COPY --chown=mlflow:mlflow basic_auth.ini" in dockerfile
+    assert "MLFLOW_AUTH_CONFIG_PATH=/opt/mlflow/basic_auth.ini" in dockerfile
+    dockerignore = (PROJECT_ROOT / "deploy" / "mlflow" / ".dockerignore").read_text()
+    assert "!basic_auth.ini" in dockerignore
+    auth_config = (PROJECT_ROOT / "deploy" / "mlflow" / "basic_auth.ini").read_text()
+    assert "database_uri = sqlite:////mlflow-data/basic_auth.db" in auth_config
 
 
 def test_azure_deployment_is_persistent_and_single_replica():
@@ -72,6 +78,9 @@ def test_azure_deployment_is_persistent_and_single_replica():
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
     assert "mlflow-flask-secret" in script
+    assert "mlflow-crypto-kek" in script
+    assert "MLFLOW_CRYPTO_KEK_PASSPHRASE" in script
+    assert "existing_secret mlflow-flask-secret" in script
     assert "First deployment requires SEED_DIR" in script
 
 
