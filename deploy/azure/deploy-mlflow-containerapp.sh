@@ -170,7 +170,10 @@ if grep -qx "Consumption" <<<"$workload_profiles"; then
 fi
 
 if [[ -n "$SEED_DIR" ]]; then
-  echo "Uploading the MLflow snapshot to Azure Files..."
+  # Seed ZIPs made on Windows can extract with unreadable directory modes.
+  chmod -R u+rwX "$SEED_DIR"
+  seed_files="$(find "$SEED_DIR" -type f ! -name .gitkeep | wc -l)"
+  echo "Uploading the MLflow snapshot ($seed_files files) to Azure Files..."
   az storage file upload-batch --account-name "$storage_account" \
     --account-key "$storage_key" --destination "$SHARE_NAME" \
     --source "$SEED_DIR" --output none
