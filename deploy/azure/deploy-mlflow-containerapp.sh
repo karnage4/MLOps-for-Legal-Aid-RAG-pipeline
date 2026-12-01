@@ -65,9 +65,12 @@ env_property() {
     --output tsv 2>/dev/null || true
 }
 
+ENV_WAIT_MINUTES="${ENV_WAIT_MINUTES:-20}"
+
 wait_for_environment() {
   local state="" attempt
-  for attempt in $(seq 1 60); do
+  local attempts=$(( ENV_WAIT_MINUTES * 6 ))
+  for attempt in $(seq 1 "$attempts"); do
     state="$(env_property provisioningState)"
     case "$state" in
       Succeeded) return 0 ;;
@@ -76,11 +79,11 @@ wait_for_environment() {
         return 1 ;;
     esac
     if (( attempt % 3 == 1 )); then
-      echo "  waiting for Azure: environment state is '${state:-not reported}' ($(( (attempt - 1) * 10 )) s of up to 600 s)..."
+      echo "  waiting for Azure: environment state is '${state:-not reported}' ($(( (attempt - 1) * 10 )) s of up to $(( attempts * 10 )) s)..."
     fi
     sleep 10
   done
-  echo "Environment $ENVIRONMENT was still '$state' after 10 minutes." >&2
+  echo "Environment $ENVIRONMENT was still '$state' after $ENV_WAIT_MINUTES minutes." >&2
   return 1
 }
 
