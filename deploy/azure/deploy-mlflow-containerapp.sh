@@ -32,6 +32,14 @@ MIN_REPLICAS="${MIN_REPLICAS:-0}"
 # byte-range locks stay local to the container (nobrl). That is safe here
 # because at most one replica, with one MLflow server, ever uses the share.
 MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"
+# MLflow 3.17's default (Huey) job engine starts one consumer process per job
+# type (six) plus a periodic-task consumer and a runner, each about 225 MB, so
+# the replica was OOM-killed (exit 137) at 1 GiB. The "executor" engine runs
+# one scheduler and a short-lived subprocess per job; the periodic online-
+# scoring scheduler still runs. Resources only cost while the app is awake.
+JOB_EXECUTION_ENGINE="${JOB_EXECUTION_ENGINE:-executor}"
+CPU="${CPU:-1.0}"
+MEMORY="${MEMORY:-2Gi}"
 
 # Cleans pasted keys (quotes, NAME= prefixes) and checks their prefix.
 source "$(dirname "${BASH_SOURCE[0]}")/read-key.sh"
@@ -241,13 +249,15 @@ $workload_profile_line
             value: "true"
           - name: MLFLOW_SERVER_JOB_ENABLE_PERIODIC_TASKS
             value: "true"
+          - name: MLFLOW_SERVER_JOB_EXECUTION_ENGINE
+            value: "$JOB_EXECUTION_ENGINE"
           - name: MLFLOW_SERVER_ALLOWED_HOSTS
             value: "*.azurecontainerapps.io,localhost:*"
           - name: PORT
             value: "5000"
         resources:
-          cpu: 0.5
-          memory: 1Gi
+          cpu: $CPU
+          memory: $MEMORY
         volumeMounts:
           - volumeName: mlflowdata
             mountPath: /mlflow-data

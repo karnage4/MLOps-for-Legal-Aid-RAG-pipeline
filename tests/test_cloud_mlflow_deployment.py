@@ -54,6 +54,11 @@ def test_azure_deployment_is_persistent_and_single_replica():
     # SQLite on Azure Files reports "database is locked" without nobrl.
     assert 'MOUNT_OPTIONS="${MOUNT_OPTIONS:-nobrl}"' in script
     assert 'mountOptions: "$MOUNT_OPTIONS"' in script
+    # The default Huey job engine's per-job-type consumers exceeded 1 GiB.
+    assert 'JOB_EXECUTION_ENGINE="${JOB_EXECUTION_ENGINE:-executor}"' in script
+    assert "MLFLOW_SERVER_JOB_EXECUTION_ENGINE" in script
+    assert 'CPU="${CPU:-1.0}"' in script
+    assert 'MEMORY="${MEMORY:-2Gi}"' in script
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
     assert "mlflow-flask-secret" in script

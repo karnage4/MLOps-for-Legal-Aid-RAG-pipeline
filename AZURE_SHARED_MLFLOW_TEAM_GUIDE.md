@@ -95,7 +95,9 @@ The script then:
 2. creates a persistent Azure Files share;
 3. uploads the existing MLflow database and artifacts;
 4. stores MLflow authentication and the Groq judge key as Azure secrets;
-5. runs at most one MLflow replica, which sleeps when idle (see below); and
+5. runs at most one MLflow replica (1 vCPU, 2 GiB, MLflow's `executor` job
+   engine, Azure Files mounted with `nobrl` for SQLite), which sleeps when idle
+   (see below); and
 6. prints the final HTTPS URL after authenticated `/health` succeeds.
 
 ### 5. Sleep and wake (saving Azure for Students credit)
