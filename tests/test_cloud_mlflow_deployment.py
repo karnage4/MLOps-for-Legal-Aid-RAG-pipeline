@@ -76,17 +76,22 @@ def test_azure_deployment_uses_a_storage_capable_environment():
         PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
     ).read_text()
 
-    # The API's Express environment cannot mount Azure Files.
+    # The API's Express environment cannot mount Azure Files, and Azure makes a
+    # new environment Express unless environmentMode is set explicitly.
     assert 'ENVIRONMENT="${ENVIRONMENT:-legal-aid-rag-mlflow-env}"' in script
-    assert "--enable-workload-profiles true" in script
-    assert "--logs-destination none" in script
+    assert '"environmentMode":"WorkloadProfiles"' in script
+    assert '"workloadProfileType":"Consumption"' in script
+    assert "az rest --method put" in script
+    assert "az rest --method patch" in script
+    assert "will not be converted" in script  # never converts a shared env
+    assert "az containerapp env delete -n $ENVIRONMENT" in script
     assert "ExpressEnvironmentResourceNotSupported" in script
     assert "Stopped before uploading data or creating the app" in script
     assert "workloadProfileName: Consumption" in script
-    # The storage check runs before any data upload or app creation.
-    assert script.index("ExpressEnvironmentResourceNotSupported") < script.index(
-        "az storage file upload-batch"
-    )
+    # The mode and storage checks run before any data upload or app creation.
+    upload = script.index("az storage file upload-batch")
+    assert script.index("Azure kept $ENVIRONMENT in Express mode") < upload
+    assert script.index("ExpressEnvironmentResourceNotSupported") < upload
 
 
 def test_azure_deployment_cleans_the_pasted_groq_key():

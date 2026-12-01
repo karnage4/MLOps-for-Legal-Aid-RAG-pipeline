@@ -47,9 +47,11 @@ bash deploy/azure/deploy-mlflow-containerapp.sh
 ```
 
 The script reuses the existing resource group and creates or reuses its own
-workload-profiles Container Apps environment (`legal-aid-rag-mlflow-env`),
-because the API's Express environment cannot mount Azure Files. It verifies
-that the environment accepts the Azure Files mount before uploading anything,
+Container Apps environment (`legal-aid-rag-mlflow-env`) explicitly in
+`WorkloadProfiles` mode, because the API's Express environment cannot mount
+Azure Files and Azure makes new environments Express unless
+`properties.environmentMode` is set. It verifies the mode and that the
+environment accepts the Azure Files mount before uploading anything,
 provisions an Azure Files share, uploads the seed before starting
 the app, stores authentication values as Container Apps secrets, mounts the
 share, deploys at most one replica, and waits for an authenticated `/health`

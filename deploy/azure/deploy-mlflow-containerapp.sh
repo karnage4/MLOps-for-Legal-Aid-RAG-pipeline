@@ -12,11 +12,11 @@
 # stays on Azure Files. MIN_REPLICAS=1 keeps it always on (for a demo or a long
 # automatic-judging session); it never runs more than one replica (SQLite).
 #
-# Environment: MLflow gets its own workload-profiles environment. The API's
-# environment (legal-aid-rag-env) is an Azure Container Apps "Express"
+# Environment: MLflow gets its own environment in WorkloadProfiles mode. The
+# API's environment (legal-aid-rag-env) is an Azure Container Apps "Express"
 # environment, and Express cannot mount Azure Files, so SQLite would not
-# persist there. The script checks storage support before it uploads data or
-# creates the app, and stops cleanly if the environment turns out to be Express.
+# persist there. The script checks the mode and the storage registration
+# before it uploads data or creates the app, and stops cleanly otherwise.
 set -euo pipefail
 
 RESOURCE_GROUP="${RESOURCE_GROUP:-legal-aid-rag-rg}"
@@ -50,17 +50,70 @@ az provider register --namespace Microsoft.App --wait
 az provider register --namespace Microsoft.Storage --wait
 az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
 
+subscription_id="$(az account show --query id --output tsv)"
+
+# Azure creates an "Express" environment unless the request sets
+# properties.environmentMode, even with a Consumption workload profile, and
+# `az containerapp env create` does not send that property. Express cannot
+# mount Azure Files, so the environment is created, or converted while it holds
+# no other apps, through the ARM API with environmentMode=WorkloadProfiles.
+ENV_API_VERSION="${ENV_API_VERSION:-2025-10-02-preview}"
+env_url="https://management.azure.com/subscriptions/$subscription_id/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.App/managedEnvironments/$ENVIRONMENT?api-version=$ENV_API_VERSION"
+
+env_property() {
+  az rest --method get --url "$env_url" --query "properties.$1" \
+    --output tsv 2>/dev/null || true
+}
+
+wait_for_environment() {
+  local state=""
+  for _ in $(seq 1 60); do
+    state="$(env_property provisioningState)"
+    case "$state" in
+      Succeeded) return 0 ;;
+      Failed | Canceled)
+        echo "Environment $ENVIRONMENT provisioning ended as $state." >&2
+        return 1 ;;
+    esac
+    sleep 10
+  done
+  echo "Environment $ENVIRONMENT was still '$state' after 10 minutes." >&2
+  return 1
+}
+
 if ! az containerapp env show --name "$ENVIRONMENT" \
     --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
   echo "Creating the storage-capable environment $ENVIRONMENT (a few minutes)..."
-  # Workload profiles (Consumption) support Azure Files and scale to zero;
-  # Express environments support neither workload profiles nor Azure Files.
-  az containerapp env create --name "$ENVIRONMENT" \
-    --resource-group "$RESOURCE_GROUP" --location "$LOCATION" \
-    --enable-workload-profiles true --logs-destination none --output none
+  az rest --method put --url "$env_url" --output none --body "$(printf \
+    '{"location":"%s","properties":{"environmentMode":"WorkloadProfiles","workloadProfiles":[{"name":"Consumption","workloadProfileType":"Consumption"}]}}' \
+    "$LOCATION")"
+  wait_for_environment
 fi
 
-subscription_id="$(az account show --query id --output tsv)"
+if [[ "$(env_property environmentMode)" == "Express" ]]; then
+  other_apps="$(az containerapp list --resource-group "$RESOURCE_GROUP" \
+    --environment "$ENVIRONMENT" --query "[?name!='$APP_NAME'].name" \
+    --output tsv 2>/dev/null || true)"
+  if [[ -n "$other_apps" ]]; then
+    echo "Environment $ENVIRONMENT is in Express mode and also hosts: $other_apps" >&2
+    echo "It will not be converted. Use the default ENVIRONMENT (legal-aid-rag-mlflow-env)." >&2
+    exit 1
+  fi
+  echo "Environment $ENVIRONMENT is in Express mode; switching it to WorkloadProfiles..."
+  az rest --method patch --url "$env_url" --output none \
+    --body '{"properties":{"environmentMode":"WorkloadProfiles"}}' || true
+  wait_for_environment || true
+fi
+env_mode="$(env_property environmentMode)"
+echo "Environment $ENVIRONMENT mode: ${env_mode:-not reported}"
+if [[ "$env_mode" == "Express" ]]; then
+  echo "Azure kept $ENVIRONMENT in Express mode, which cannot mount Azure Files." >&2
+  echo "Stopped before uploading data or creating the app. If the environment holds" >&2
+  echo "no apps, delete it and rerun; it is then recreated in WorkloadProfiles mode:" >&2
+  echo "  az containerapp env delete -n $ENVIRONMENT -g $RESOURCE_GROUP --yes" >&2
+  exit 1
+fi
+
 suffix="$(printf '%s' "$subscription_id" | sha256sum | cut -c1-8)"
 storage_account="${STORAGE_ACCOUNT:-legalaidmlf${suffix}}"
 
