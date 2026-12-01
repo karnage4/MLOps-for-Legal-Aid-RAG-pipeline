@@ -1,5 +1,6 @@
 """Tests for the authenticated cloud MLflow deployment assets."""
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -51,8 +52,70 @@ def test_azure_deployment_is_persistent_and_single_replica():
 
     assert "storageType: AzureFile" in script
     assert "mountPath: /mlflow-data" in script
-    assert "minReplicas: 1" in script
+    # SQLite on Azure Files reports "database is locked" without nobrl, and
+    # artifact uploads fail (MLflow chmods them) unless the share's files are
+    # owned by the image's non-root user.
+    assert (
+        'MOUNT_OPTIONS="${MOUNT_OPTIONS:-uid=$MLFLOW_UID,gid=$MLFLOW_UID,nobrl}"'
+        in script
+    )
+    assert 'mountOptions: "$MOUNT_OPTIONS"' in script
+    dockerfile = (PROJECT_ROOT / "deploy" / "mlflow" / "Dockerfile").read_text()
+    uid = re.search(r'MLFLOW_UID="\$\{MLFLOW_UID:-(\d+)\}"', script).group(1)
+    assert f"useradd --create-home --uid {uid} mlflow" in dockerfile
+    assert "USER mlflow" in dockerfile
+    # The default Huey job engine's per-job-type consumers exceeded 1 GiB.
+    assert 'JOB_EXECUTION_ENGINE="${JOB_EXECUTION_ENGINE:-executor}"' in script
+    assert "MLFLOW_SERVER_JOB_EXECUTION_ENGINE" in script
+    assert 'CPU="${CPU:-1.0}"' in script
+    assert 'MEMORY="${MEMORY:-2Gi}"' in script
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
     assert "mlflow-flask-secret" in script
     assert "First deployment requires SEED_DIR" in script
+
+
+def test_azure_deployment_sleeps_when_idle_by_default():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    assert 'MIN_REPLICAS="${MIN_REPLICAS:-0}"' in script
+    assert "minReplicas: $MIN_REPLICAS" in script
+    assert "minReplicas: 1" not in script
+    assert "MIN_REPLICAS must be 0 (sleep when idle) or 1 (always on)" in script
+    # An HTTP rule lets a request wake the scaled-to-zero server.
+    assert "concurrentRequests" in script
+    assert "--min-replicas 1" in script
+
+
+def test_azure_deployment_uses_a_storage_capable_environment():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    # The API's Express environment cannot mount Azure Files, and Azure makes a
+    # new environment Express unless environmentMode is set explicitly.
+    assert 'ENVIRONMENT="${ENVIRONMENT:-legal-aid-rag-mlflow-env}"' in script
+    assert '"environmentMode":"WorkloadProfiles"' in script
+    assert '"workloadProfileType":"Consumption"' in script
+    assert "az rest --method put" in script
+    assert "az rest --method patch" in script
+    assert "will not be converted" in script  # never converts a shared env
+    assert "az containerapp env delete -n $ENVIRONMENT" in script
+    assert "ExpressEnvironmentResourceNotSupported" in script
+    assert "Stopped before uploading data or creating the app" in script
+    assert "workloadProfileName: Consumption" in script
+    # The mode and storage checks run before any data upload or app creation.
+    upload = script.index("az storage file upload-batch")
+    assert script.index("Azure kept $ENVIRONMENT in Express mode") < upload
+    assert script.index("ExpressEnvironmentResourceNotSupported") < upload
+
+
+def test_azure_deployment_cleans_the_pasted_groq_key():
+    script = (
+        PROJECT_ROOT / "deploy" / "azure" / "deploy-mlflow-containerapp.sh"
+    ).read_text()
+
+    assert 'source "$(dirname "${BASH_SOURCE[0]}")/read-key.sh"' in script
+    assert "read_key GROQ_API_KEY gsk_" in script

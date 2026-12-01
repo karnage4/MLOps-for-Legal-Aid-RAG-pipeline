@@ -46,10 +46,34 @@ SEED_DIR="$HOME/mlflow-seed" \
 bash deploy/azure/deploy-mlflow-containerapp.sh
 ```
 
-The script creates or reuses the existing resource group and Container Apps
-environment, provisions an Azure Files share, uploads the seed before starting
+The script reuses the existing resource group and creates or reuses its own
+Container Apps environment (`legal-aid-rag-mlflow-env`) explicitly in
+`WorkloadProfiles` mode, because the API's Express environment cannot mount
+Azure Files and Azure makes new environments Express unless
+`properties.environmentMode` is set. It verifies the mode and that the
+environment accepts the Azure Files mount before uploading anything,
+provisions an Azure Files share, uploads the seed before starting
 the app, stores authentication values as Container Apps secrets, mounts the
-share, deploys one replica, and waits for an authenticated `/health` response.
+share, deploys at most one replica, and waits for an authenticated `/health`
+response.
+
+The replica gets 1 vCPU and 2 GiB and uses MLflow's `executor` job engine
+(`MLFLOW_SERVER_JOB_EXECUTION_ENGINE=executor`). MLflow 3.17's default Huey
+engine starts a consumer process for each of its six job types plus a periodic
+consumer and a runner (about 225 MB each), which got the replica OOM-killed at
+1 GiB; the executor engine runs one scheduler and a short-lived subprocess per
+judge job, while the periodic online-scoring scheduler still runs. The share is
+mounted with `uid=10001,gid=10001,nobrl`. SQLite on Azure Files needs `nobrl`
+to avoid `database is locked`. `uid`/`gid` make the share's files belong to the
+image's non-root `mlflow` user. Without them the files appear owned by root, and
+MLflow's `chmod` of every uploaded artifact fails, so trace and run artifact
+uploads return HTTP 500 while database writes still succeed.
+
+The replica sleeps (scales to zero) about five minutes after the last request
+and wakes on the next one, to save Azure for Students credit. Set
+`MIN_REPLICAS=1` in the deployment command, or run
+`az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 1`,
+to keep it always on for demos or automatic-judging sessions.
 
 Use the same admin password on later deployments. The Flask session secret and
 MLflow encryption passphrase are generated once and reused from Azure Container

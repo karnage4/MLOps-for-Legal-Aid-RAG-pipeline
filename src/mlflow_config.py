@@ -7,15 +7,85 @@ when the team later points the app at a shared tracking server.
 
 from __future__ import annotations
 
+import base64
 import os
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import mlflow
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXPERIMENT = "legal-aid-rag"
+# The shared Azure server scales to zero when idle; waking it (image pull,
+# Azure Files mount, MLflow start) usually takes well under this.
+DEFAULT_WAKE_TIMEOUT_SECONDS = 240.0
+_RETRYABLE_HTTP_STATUSES = {408, 429, 500, 502, 503, 504}
+
+
+def wait_for_tracking_server(
+    tracking_uri: str | None = None,
+    *,
+    timeout: float = DEFAULT_WAKE_TIMEOUT_SECONDS,
+    interval: float = 5.0,
+    opener: Callable[..., Any] = urllib.request.urlopen,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Wake a scale-to-zero MLflow server and wait until ``/health`` answers.
+
+    Retries connection errors, timeouts, and 408/429/5xx responses (what a
+    waking Azure Container App returns) until ``timeout`` seconds pass, then
+    raises ``TimeoutError``. Any other HTTP status, such as 401 for wrong
+    credentials, is returned at once because waiting cannot fix it. Local
+    (non-HTTP) tracking URIs need no wake-up and are reported as skipped.
+    """
+    uri = (tracking_uri or os.getenv("MLFLOW_TRACKING_URI", "")).strip()
+    if not uri.startswith(("http://", "https://")):
+        return {"ok": True, "skipped": True, "reason": "not an HTTP tracking server"}
+
+    request = urllib.request.Request(f"{uri.rstrip('/')}/health")
+    username = os.getenv("MLFLOW_TRACKING_USERNAME", "").strip()
+    password = os.getenv("MLFLOW_TRACKING_PASSWORD", "")
+    if username and password:
+        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        request.add_header("Authorization", f"Basic {token}")
+
+    started = clock()
+    attempts = 0
+    last_error = "no attempt made"
+    while True:
+        attempts += 1
+        remaining = timeout - (clock() - started)
+        try:
+            with opener(request, timeout=max(1.0, min(60.0, remaining))) as response:
+                status = response.status
+            return {
+                "http_status": status,
+                "ok": status == 200,
+                "attempts": attempts,
+                "waited_seconds": round(clock() - started, 1),
+            }
+        except urllib.error.HTTPError as error:
+            if error.code not in _RETRYABLE_HTTP_STATUSES:
+                return {
+                    "http_status": error.code,
+                    "ok": False,
+                    "attempts": attempts,
+                    "waited_seconds": round(clock() - started, 1),
+                }
+            last_error = f"HTTP {error.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            last_error = str(getattr(error, "reason", error))
+        if clock() - started + interval > timeout:
+            raise TimeoutError(
+                f"MLflow at {uri} did not wake within {timeout:.0f} s "
+                f"({attempts} attempts; last error: {last_error})"
+            )
+        sleep(interval)
 
 
 def default_tracking_uri() -> str:

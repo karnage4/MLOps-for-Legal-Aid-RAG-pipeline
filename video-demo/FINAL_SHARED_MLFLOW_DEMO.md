@@ -1,5 +1,16 @@
 # Final Shared MLflow Demo and Evidence Checklist
 
+## Before the demo
+
+The Azure MLflow server sleeps when idle. About 15 minutes before presenting,
+keep it awake from Cloud Shell so pages load instantly and the automatic
+judges score new traces during the demo, then let it sleep again afterwards:
+
+```bash
+az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 1   # before
+az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 0   # after
+```
+
 ## Five-minute live sequence
 
 1. Run the readiness audit and show `status: ready`, with no hard failures.

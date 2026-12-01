@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from mlflow.genai.scorers import ScorerSamplingConfig, get_scorer
 
 from src.genai_judges import AUTOMATIC_JUDGE_NAMES, _judge_model
-from src.mlflow_config import configure_mlflow
+from src.mlflow_config import configure_mlflow, wait_for_tracking_server
 
 
 DEFAULT_FILTER = "trace.status = 'OK'"
@@ -116,6 +116,9 @@ def main() -> None:
         )
 
     try:
+        health = wait_for_tracking_server()  # wakes a scaled-to-zero server
+        if not health["ok"]:
+            raise RuntimeError(f"MLflow /health check failed: {health}")
         report = manage_automatic_judges(
             args.action,
             sample_rate=args.sample_rate,

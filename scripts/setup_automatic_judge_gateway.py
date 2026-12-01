@@ -22,7 +22,7 @@ from src.genai_judges import (
     build_automatic_judges,
     ensure_registered_judges,
 )
-from src.mlflow_config import configure_mlflow
+from src.mlflow_config import configure_mlflow, wait_for_tracking_server
 
 
 SECRET_NAME = "legal-aid-rag-groq-judge"
@@ -173,6 +173,9 @@ def main() -> None:
         required["MLFLOW_TRACKING_USERNAME"],
         required["MLFLOW_TRACKING_PASSWORD"],
     )
+    health = wait_for_tracking_server()
+    if not health["ok"]:
+        raise RuntimeError(f"MLflow /health check failed: {health}")
     gateway = ensure_gateway(client, api_key=required["GROQ_API_KEY"])
     verify_gateway(client, DEFAULT_AUTOMATIC_GATEWAY_ENDPOINT)
 
