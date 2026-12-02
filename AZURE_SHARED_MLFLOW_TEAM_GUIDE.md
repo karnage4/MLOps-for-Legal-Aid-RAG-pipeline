@@ -65,9 +65,20 @@ git pull --ff-only origin 16-cloud-shared-mlflow
 Run:
 
 ```bash
-IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-cbee20e99eb5c0955a42415d68764576dc3d5c95 \
+IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-d351e06d5ba4ed45bc23eb842e1c9f095556d8f8 \
 LOCATION=swedencentral \
 SEED_DIR="$HOME/mlflow-seed" \
+bash deploy/azure/deploy-mlflow-containerapp.sh
+```
+
+For a later configuration-only redeploy of the existing server, omit
+`SEED_DIR` so the persistent database and artifacts are left in place:
+
+```bash
+git pull origin 16-cloud-shared-mlflow
+IMAGE=ghcr.io/karnage4/legal-aid-rag-mlflow:sha-d351e06d5ba4ed45bc23eb842e1c9f095556d8f8 \
+LOCATION=swedencentral \
+MIN_REPLICAS=1 \
 bash deploy/azure/deploy-mlflow-containerapp.sh
 ```
 
