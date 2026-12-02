@@ -103,9 +103,17 @@ python -m scripts.check_shared_mlflow_readiness
 python -m scripts.shared_mlflow_client_smoke
 ```
 
-Create separate teammate accounts after the first proof; do not send the admin
-password in chat or commit it. The MLflow authentication API supports user and
-role creation once the server is healthy.
+Before teammate smoke tests, create and verify separate non-admin accounts:
+
+```powershell
+python -m scripts.setup_shared_mlflow_accounts --apply
+```
+
+This grants `EDIT` on the shared experiment and saves each member's new login
+under the Git-ignored `output/mlflow-team-credentials/` directory. Give each
+member only their own credentials. See the
+[team guide](../../AZURE_SHARED_MLFLOW_TEAM_GUIDE.md#before-team-testing-create-personal-accounts)
+for local account switching and recovery. Keep the admin password private.
 
 ## Known migration limitation
 

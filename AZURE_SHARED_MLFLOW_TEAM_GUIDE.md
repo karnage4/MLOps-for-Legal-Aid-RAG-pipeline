@@ -144,6 +144,51 @@ https://legal-aid-rag-mlflow.<generated-name>.swedencentral.azurecontainerapps.i
 These steps apply to every laptop. They require no Docker and no local Azure
 CLI.
 
+### Before team testing: create personal accounts
+
+The administrator runs this once from a project Python environment, with the
+server URL and admin credentials in the local `.env`:
+
+```powershell
+python -m scripts.setup_shared_mlflow_accounts
+python -m scripts.setup_shared_mlflow_accounts --apply
+```
+
+The first command only reports existing accounts. The second creates `karam`,
+`rayyan`, and `aadesh` as non-admin users and grants `EDIT` on
+`legal-aid-rag-shared`. It verifies each login and experiment access without
+writing traces or calling the RAG stack. This uses MLflow 3.17's unified
+[permission API](https://mlflow.org/docs/latest/api_reference/auth/rest-api.html#grant-user-permission).
+The server's configured default remains `READ`, so members can also view other
+resources that inherit that default.
+
+Each new password is saved before account creation in its own local file:
+
+```text
+output/mlflow-team-credentials/karam.env
+output/mlflow-team-credentials/rayyan.env
+output/mlflow-team-credentials/aadesh.env
+```
+
+These files are Git-ignored and contain plaintext credentials. Give each member
+only their own file through a private channel or password manager. Do not
+include them in screenshots or reports. Reruns reuse saved passwords; they never
+reset an existing user's password. If an account already exists without its
+local credentials file, setup stops rather than guessing or replacing its login.
+
+On Aadesh's laptop, the administrator can create accounts and switch the local
+`.env` to the verified `aadesh` login in one command:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.setup_shared_mlflow_accounts --apply --use-local-user aadesh
+```
+
+The switch changes only `MLFLOW_TRACKING_USERNAME` and
+`MLFLOW_TRACKING_PASSWORD`. It first saves admin access separately to
+`output/mlflow-team-credentials/admin-recovery.env`; keep that recovery file
+private to the administrator. Restart any running application or terminal with
+exported MLflow credentials after switching accounts.
+
 ### 1. Get the correct code
 
 For a new clone:
@@ -174,7 +219,7 @@ with the deployed values.
 
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
-MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_USERNAME=karam
 MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Karam Hussain
@@ -186,7 +231,7 @@ MLFLOW_EXECUTION_SOURCE=karam-azure-client
 
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
-MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_USERNAME=aadesh
 MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Aadesh Panjwani
@@ -198,7 +243,7 @@ MLFLOW_EXECUTION_SOURCE=aadesh-azure-client
 
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
-MLFLOW_TRACKING_USERNAME=admin
+MLFLOW_TRACKING_USERNAME=rayyan
 MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Muhammad Rayyan Khan
@@ -206,10 +251,9 @@ MLFLOW_TEAM_ERP=28410
 MLFLOW_EXECUTION_SOURCE=rayyan-azure-client
 ```
 
-Using the shared admin account is acceptable only for the first connectivity
-proof. After verification, create separate MLflow accounts and replace each
-client's username/password. The `team.member`, `team.erp`, and
-`execution.source` tags remain the trace-level attribution used in the demo.
+Use each member's personal password from account setup. The `team.member`,
+`team.erp`, and `execution.source` tags remain the trace-level attribution used
+in the demo.
 
 ### 3. Verify the server without writing a trace
 
@@ -296,11 +340,14 @@ Confirm that the new trace contains:
 
 ## Part C: Suggested team verification order
 
-1. Karam runs readiness, smoke, and one real RAG query.
-2. Aadesh runs smoke and one real RAG query from his laptop.
-3. Rayyan runs smoke and one real RAG query from his laptop.
-4. Karam reruns readiness and captures the team-trace evidence.
-5. The team creates individual MLflow accounts and stops sharing admin access.
+1. Create and verify personal MLflow accounts before sharing client credentials.
+2. Aadesh runs his connectivity smoke from his own laptop using `aadesh`.
+3. Each member submits one real legal RAG query using their personal login.
+4. Verify that those new traces receive automatic judge assessments.
+5. Connect the deployed Azure RAG API to shared MLflow and verify that a public
+   request produces a shared trace.
+6. Capture final evidence, create a post-deployment backup, and optionally return
+   MLflow to scale-to-zero.
 
 ## Troubleshooting
 
