@@ -236,6 +236,13 @@ crypto_kek="$(existing_secret mlflow-crypto-kek)"
 [[ -n "$crypto_kek" ]] || crypto_kek="$(openssl rand -hex 32)"
 environment_id="$(az containerapp env show --name "$ENVIRONMENT" \
   --resource-group "$RESOURCE_GROUP" --query id --output tsv)"
+environment_domain="$(az containerapp env show --name "$ENVIRONMENT" \
+  --resource-group "$RESOURCE_GROUP" --query properties.defaultDomain --output tsv)"
+if [[ -z "$environment_domain" ]]; then
+  echo "Could not resolve the Container Apps environment default domain." >&2
+  exit 1
+fi
+public_origin="https://$APP_NAME.$environment_domain"
 temp_yaml="$(mktemp)"
 trap 'rm -f "$temp_yaml"; unset admin_password groq_api_key flask_secret crypto_kek storage_key' EXIT
 
@@ -298,6 +305,11 @@ $workload_profile_line
             value: "$JOB_EXECUTION_ENGINE"
           - name: MLFLOW_SERVER_ALLOWED_HOSTS
             value: "*.azurecontainerapps.io,localhost:*,127.0.0.1:*"
+          # Browser fetch sends Origin on the POST requests used by trace search
+          # and overview charts. MLflow 3.17 rejects every non-local Origin unless
+          # it is explicitly allowed, so use this app's exact Azure origin only.
+          - name: MLFLOW_SERVER_CORS_ALLOWED_ORIGINS
+            value: "$public_origin"
           - name: PORT
             value: "5000"
         resources:

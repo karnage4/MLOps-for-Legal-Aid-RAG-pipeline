@@ -83,6 +83,11 @@ def test_azure_deployment_is_persistent_and_single_replica():
     assert "MLFLOW_GATEWAY_URI" in script
     assert 'value: "http://127.0.0.1:5000"' in script
     assert "*.azurecontainerapps.io,localhost:*,127.0.0.1:*" in script
+    assert "properties.defaultDomain" in script
+    assert 'public_origin="https://$APP_NAME.$environment_domain"' in script
+    assert "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS" in script
+    assert 'value: "$public_origin"' in script
+    assert "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS=*" not in script
     assert "mlflow-flask-secret" in script
     assert "mlflow-crypto-kek" in script
     assert "MLFLOW_CRYPTO_KEK_PASSPHRASE" in script
