@@ -361,6 +361,7 @@ Confirm that the new trace contains:
 | Judges did not score a trace | The server went to sleep before scoring it | Keep it awake with `--min-replicas 1` during judging sessions and demos |
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
+| Real query logs `Processor is already shutdown` and trace readback says span data is corrupted | Repeated client-side experiment selection reset MLflow 3.17's processor while the parent trace was open | Use the current `src/mlflow_config.py`, which reuses unchanged configuration, then submit a new query; the failed trace's missing spans cannot be restored by flushing |
 | Name/ERP is missing | Identity variables were not loaded | Correct `.env` and restart the process |
 | Client logs `Failed to send trace to MLflow backend ... too many 500 error responses` for `traces.json` | The share was mounted without `uid=10001,gid=10001`, so the server could not `chmod` uploaded artifacts (the trace's metadata and spans still reach the database) | Redeploy with the current script (no `SEED_DIR`, same admin password); its default mount options fix this |
 | Judges remain `STOPPED` | Gateway setup command was not run against the Azure URL | Run `python -m scripts.setup_automatic_judge_gateway` once after deploying the hardened image |
