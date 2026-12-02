@@ -74,14 +74,26 @@ def ensure_gateway(
             "/api/3.0/mlflow/gateway/secrets/create",
             json={
                 "secret_name": SECRET_NAME,
-                "secret_value": [{"key": "api_key", "value": api_key}],
+                "secret_value": {"api_key": api_key},
                 "provider": "groq",
                 "created_by": "admin",
             },
         )["secret"]
         secret_action = "created"
     else:
-        secret_action = "reused"
+        # Keep the connection id stable while making reruns repair a partial
+        # setup and rotate the provider key safely. MLflow 3.17 models this
+        # protobuf field as a string-to-string map, not a list of entries.
+        secret = client.request(
+            "POST",
+            "/api/3.0/mlflow/gateway/secrets/update",
+            json={
+                "secret_id": secret["secret_id"],
+                "secret_value": {"api_key": api_key},
+                "updated_by": "admin",
+            },
+        )["secret"]
+        secret_action = "updated"
 
     definitions = client.list_resource("model-definitions", "model_definitions")
     definition = _find(definitions, "name", MODEL_DEFINITION_NAME)

@@ -41,6 +41,13 @@ class FakeGatewayClient:
                     "secret_name": "legal-aid-rag-groq-judge",
                 }
             }
+        if path.endswith("secrets/update"):
+            return {
+                "secret": {
+                    "secret_id": "secret-1",
+                    "secret_name": "legal-aid-rag-groq-judge",
+                }
+            }
         if path.endswith("model-definitions/create"):
             return {
                 "model_definition": {
@@ -71,9 +78,13 @@ def test_gateway_setup_creates_each_resource_without_exposing_key():
     assert report["endpoint"]["action"] == "created"
 
 
-def test_gateway_setup_reuses_complete_configuration():
+def test_gateway_setup_rotates_secret_and_reuses_other_resources():
     client = FakeGatewayClient(populated=True)
     report = ensure_gateway(client, api_key="secret-test-key")
 
-    assert client.calls == []
-    assert {item["action"] for item in report.values()} == {"reused"}
+    assert [item[0:2] for item in client.calls] == [
+        ("POST", "/api/3.0/mlflow/gateway/secrets/update")
+    ]
+    assert report["secret"]["action"] == "updated"
+    assert report["model_definition"]["action"] == "reused"
+    assert report["endpoint"]["action"] == "reused"

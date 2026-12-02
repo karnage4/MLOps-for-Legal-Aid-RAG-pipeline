@@ -270,6 +270,13 @@ $workload_profile_line
             value: admin
           - name: MLFLOW_AUTH_ADMIN_PASSWORD
             secretRef: mlflow-admin-password
+          # Online scorer subprocesses call this server's authenticated AI
+          # Gateway. MLflow's Gateway client reads these standard tracking
+          # credentials when constructing its internal Authorization header.
+          - name: MLFLOW_TRACKING_USERNAME
+            value: admin
+          - name: MLFLOW_TRACKING_PASSWORD
+            secretRef: mlflow-admin-password
           - name: MLFLOW_FLASK_SERVER_SECRET_KEY
             secretRef: mlflow-flask-secret
           - name: GROQ_API_KEY

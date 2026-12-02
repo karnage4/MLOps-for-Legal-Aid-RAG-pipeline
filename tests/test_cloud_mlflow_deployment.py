@@ -77,6 +77,9 @@ def test_azure_deployment_is_persistent_and_single_replica():
     assert 'MEMORY="${MEMORY:-2Gi}"' in script
     assert "maxReplicas: 1" in script
     assert "mlflow-admin-password" in script
+    assert "MLFLOW_TRACKING_USERNAME" in script
+    assert "MLFLOW_TRACKING_PASSWORD" in script
+    assert script.count("secretRef: mlflow-admin-password") == 2
     assert "mlflow-flask-secret" in script
     assert "mlflow-crypto-kek" in script
     assert "MLFLOW_CRYPTO_KEK_PASSPHRASE" in script
