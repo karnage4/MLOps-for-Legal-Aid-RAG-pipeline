@@ -57,10 +57,14 @@ experiment artifacts use the MLflow artifact proxy and are portable.
 - [x] Stage the latest consistent database/artifact seed.
 - [x] Build the generic image in GitHub Actions and publish it to GHCR.
 - [x] Verify that Azure can pull the public image without registry credentials.
-- [ ] Create Azure Files storage and deploy one Container Apps replica.
-- [ ] Verify health, login, two experiments, dataset, judges, and valid run.
-- [ ] Configure Karam, Aadesh, and Rayyan as real cloud clients.
+- [x] Create Azure Files storage and deploy one Container Apps replica.
+- [x] Verify health and authentication on the deployed shared server.
+- [x] Create and verify separate non-admin accounts for all three members.
+- [x] Verify Aadesh's own-device connectivity and real RAG query.
+- [x] Verify server-side automatic assessments on Aadesh's live query.
+- [ ] Complete Karam and Rayyan's own-device real query checks.
 - [ ] Record one smoke trace and one real RAG trace from each member.
+- [ ] Connect the public Azure RAG API and verify its shared trace.
 - [ ] Capture final evidence and create a post-deployment backup.
 
 ## Acceptance criteria

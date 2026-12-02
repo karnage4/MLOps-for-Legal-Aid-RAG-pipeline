@@ -289,7 +289,8 @@ python -m scripts.check_shared_mlflow_readiness --require-automatic-judges
 
 The enabled judges are `relevance_to_query`, `retrieval_groundedness`, and
 `retrieval_relevance`, filtered to successful traces. A 100% sample rate means
-three asynchronous judge calls per successful trace. `fact_coverage` is not an
+three scorer evaluations per eligible trace. Retrieval relevance judges each
+retrieved document, so provider calls can exceed three. `fact_coverage` is not an
 automatic live metric because live traces have no approved expected facts; it
 remains fractional in controlled evaluation (`supported facts / total facts`).
 Strict `correctness` remains an optional all-or-nothing diagnostic.
@@ -349,6 +350,117 @@ Confirm that the new trace contains:
 6. Capture final evidence, create a post-deployment backup, and optionally return
    MLflow to scale-to-zero.
 
+## Part D: Automatic assessments, public API, and cloud backup
+
+### 1. Verify automatic evaluation on a live trace
+
+Use the updated real-query check:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.mlflow_rag_smoke_test
+```
+
+Its query runs outside an MLflow run; summary metrics are logged in a separate
+run afterward. MLflow online scoring excludes traces with `mlflow.sourceRun`,
+so wrapping the query in `start_run` prevents automatic scoring even when all
+judges are `STARTED`. The summary must report `online_scoring_eligible=true`.
+
+The default completion buffer is five minutes. Keep the server awake during
+verification using Cloud Shell:
+
+```bash
+az containerapp update -n legal-aid-rag-mlflow -g legal-aid-rag-rg --min-replicas 1 --output none
+```
+
+After the buffer and next scheduler tick, inspect the trace's assessments for
+all three scorer names and source `LLM_JUDGE`. Retrieval relevance may produce
+per-document feedback plus `retrieval_relevance/precision`; a negative document
+assessment is a quality finding, not an infrastructure failure.
+
+On **2026-12-03**, Aadesh's live trace
+`tr-1607a6e5ff746e06486e20052cf19562` received automatic relevance and groundedness
+`yes`, four relevant chunks out of five, and retrieval precision `0.8`.
+Sanitized evidence is in
+`output/shared-mlflow-postdeployment/aadesh-live-automatic-assessments.json`.
+Karam and Rayyan's own-device real queries remain pending.
+
+### 2. Connect the deployed Azure API
+
+The service uses its own non-admin `azure-rag-api` login with `EDIT` on the
+shared experiment. Provision and package it from the administrator's laptop:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.setup_shared_mlflow_service --apply
+.\.venv\Scripts\python.exe -m scripts.package_shared_mlflow_cloud_tools
+```
+
+The Git-ignored archive
+`output/shared-mlflow-postdeployment/cloud-shell-private.zip` contains only the
+deployment helpers, this guide, and the dedicated API credential file. Upload
+it through **Azure Cloud Shell > Manage files > Upload**. It contains a service
+password; keep it private and never commit it or attach it to reports.
+
+In Cloud Shell **Bash**, run:
+
+```bash
+mkdir -p "$HOME/mlflow-cloud-tools"
+unzip -o "$HOME/cloud-shell-private.zip" -d "$HOME/mlflow-cloud-tools"
+bash "$HOME/mlflow-cloud-tools/deploy/azure/connect-shared-mlflow.sh" \
+  "$HOME/mlflow-cloud-tools/azure-rag-api.env"
+```
+
+The script checks the existing single-container, single-revision deployment,
+stores the MLflow password as a Container Apps secret, sets the shared tracking
+destination, and waits for the new revision and public health endpoint.
+It retains the existing image unless `IMAGE=<new-image>` is supplied.
+Synchronous trace export also supports the existing image's repeated setup
+calls. The service identity is `Azure RAG API` with execution source
+`azure-container-app-api`, without a teammate ERP. Laptop `.env` stays personal.
+
+### 3. Verify one public request
+
+After the Cloud Shell connection succeeds, run from the laptop:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.verify_public_shared_mlflow
+```
+
+This sends one approved question to public `/predict`, then searches experiment
+`2` by the request start time and Azure execution source. It verifies the three
+spans and preserves proof at
+`output/shared-mlflow-postdeployment/public-api-proof.json`. If prediction
+succeeds but tracing fails, retain that timestamp and inspect the deployment;
+do not repeatedly submit the question to recover a trace ID. An older image
+without team identity support must be updated before source attribution can
+pass. Capture the public trace and its later automatic assessments before backup.
+
+### 4. Back up deployed state and optionally let MLflow sleep
+
+After public-trace verification and evidence capture, run in Cloud Shell:
+
+```bash
+SCALE_TO_ZERO=1 bash "$HOME/mlflow-cloud-tools/deploy/azure/backup-shared-mlflow.sh"
+```
+
+The helper prompts for a separate recovery passphrase, encrypts app configuration
+and secrets (including the stable Gateway encryption and Flask keys), and
+verifies that encrypted bundle before downtime. It requires `cryptography` in
+Cloud Shell's `python3`; its preflight stops before changing any app if missing.
+
+It then stops the API and MLflow, waits for `Stopped`, snapshots the entire
+mounted Azure Files share, and restarts previously running apps. It downloads
+the immutable snapshot, including `mlflow.db`, `basic_auth.db`, artifacts, and
+any SQLite journal files, checks both databases, and records file hashes.
+A cleanup handler attempts to restart apps even if the backup fails.
+
+Successful output identifies a timestamped directory under
+`$HOME/mlflow-postdeployment-backups/` containing `backup-manifest.json`,
+`shared-data/`, `shared-data-sha256.json`, and `recovery-secrets.json.enc`.
+Download that directory privately and keep its passphrase separately. The
+snapshot also remains in the source storage account. `SCALE_TO_ZERO=1` restores
+MLflow's minimum replicas to zero; omit it to preserve the configured minimum.
+Do not use the local-host backup script as evidence of an Azure backup.
+
 ## Troubleshooting
 
 | Problem | Likely cause | Action |
@@ -359,6 +471,7 @@ Confirm that the new trace contains:
 | Readiness cannot find the server | Wrong tracking URL | Copy the exact HTTPS URL printed by the deployment script |
 | First request is slow or the browser waits | The server was asleep (scaled to zero) and is waking | Wait about a minute; the scripts wait automatically |
 | Judges did not score a trace | The server went to sleep before scoring it | Keep it awake with `--min-replicas 1` during judging sessions and demos |
+| Judges are `STARTED` but a completed trace is skipped | Query was created inside an MLflow run, or its five-minute completion buffer has not elapsed | Use the updated real-query smoke script, check `mlflow.sourceRun` is absent, and keep the server awake through the buffer |
 | Trace appears in a local database | Tracking URI was not loaded | Confirm `.env`, close the terminal, reopen it, and retry |
 | Trace appears in the wrong experiment | Wrong experiment variable | Set `MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared` |
 | Real query logs `Processor is already shutdown` and trace readback says span data is corrupted | Repeated client-side experiment selection reset MLflow 3.17's processor while the parent trace was open | Use the current `src/mlflow_config.py`, which reuses unchanged configuration, then submit a new query; the failed trace's missing spans cannot be restored by flushing |
