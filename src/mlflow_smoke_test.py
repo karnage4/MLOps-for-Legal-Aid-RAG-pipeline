@@ -29,7 +29,10 @@ def run_smoke_test() -> dict:
         with mlflow.start_span(name="smoke_retriever", span_type=SpanType.RETRIEVER) as retriever:
             retriever.set_inputs({"query": "MLflow RAG trace"})
             documents = [{"source": "smoke-test", "text": "MLflow tracing is enabled."}]
-            retriever.set_outputs({"documents": documents})
+            # Match the production retrieval span schema. MLflow's built-in
+            # RetrievalRelevance scorer extracts documents only when the
+            # RETRIEVER output is the document list itself.
+            retriever.set_outputs(documents)
         with mlflow.start_span(name="smoke_llm", span_type=SpanType.LLM) as llm:
             llm.set_inputs({"context": documents, "question": "Is tracing enabled?"})
             answer = "Yes, MLflow tracing is enabled."
