@@ -277,6 +277,11 @@ $workload_profile_line
             value: admin
           - name: MLFLOW_TRACKING_PASSWORD
             secretRef: mlflow-admin-password
+          # The server launcher otherwise gives job workers http://0.0.0.0:5000,
+          # whose Host header is intentionally rejected by MLflow's DNS-rebinding
+          # protection. Route internal judge calls through loopback explicitly.
+          - name: MLFLOW_GATEWAY_URI
+            value: "http://127.0.0.1:5000"
           - name: MLFLOW_FLASK_SERVER_SECRET_KEY
             secretRef: mlflow-flask-secret
           - name: GROQ_API_KEY
@@ -292,7 +297,7 @@ $workload_profile_line
           - name: MLFLOW_SERVER_JOB_EXECUTION_ENGINE
             value: "$JOB_EXECUTION_ENGINE"
           - name: MLFLOW_SERVER_ALLOWED_HOSTS
-            value: "*.azurecontainerapps.io,localhost:*"
+            value: "*.azurecontainerapps.io,localhost:*,127.0.0.1:*"
           - name: PORT
             value: "5000"
         resources:

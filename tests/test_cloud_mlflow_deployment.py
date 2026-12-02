@@ -80,6 +80,9 @@ def test_azure_deployment_is_persistent_and_single_replica():
     assert "MLFLOW_TRACKING_USERNAME" in script
     assert "MLFLOW_TRACKING_PASSWORD" in script
     assert script.count("secretRef: mlflow-admin-password") == 2
+    assert "MLFLOW_GATEWAY_URI" in script
+    assert 'value: "http://127.0.0.1:5000"' in script
+    assert "*.azurecontainerapps.io,localhost:*,127.0.0.1:*" in script
     assert "mlflow-flask-secret" in script
     assert "mlflow-crypto-kek" in script
     assert "MLFLOW_CRYPTO_KEK_PASSPHRASE" in script

@@ -319,6 +319,7 @@ Confirm that the new trace contains:
 | Judges remain `STOPPED` | Gateway setup command was not run against the Azure URL | Run `python -m scripts.setup_automatic_judge_gateway` once after deploying the hardened image |
 | Enable fails because a scorer does not use a gateway model | The latest registered judge is still a direct `groq:/` version | Run the idempotent Gateway setup command, which registers a new `gateway:/` version without changing historical runs |
 | Automatic assessments say `You are not authenticated` | The server-side scoring subprocess lacks credentials for its own protected Gateway | Redeploy with the current Azure script; it maps `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD` to the existing admin secret without exposing it |
+| Automatic assessments report `Invalid Host header` | The worker inherited MLflow's bind address (`0.0.0.0`) as its Gateway URI | Redeploy with the current script; it pins internal Gateway calls to `127.0.0.1:5000` and permits only that loopback host in addition to the public Azure hostname |
 | Active judge has no assessment | Trace is old, failed the successful-trace filter, or the server lacks its Groq secret | Submit a new successful trace and inspect Container Apps logs |
 | Historical artifact download fails | Old absolute Windows artifact URI | Use the trace/run metadata; new shared artifacts remain portable |
 | Docker is broken or unavailable | Not relevant to client operation | Continue with Python; the cloud image is already built |
