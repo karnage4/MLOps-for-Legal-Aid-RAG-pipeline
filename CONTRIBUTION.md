@@ -1,4 +1,4 @@
-# Milestone 2 Contribution Document
+# Project Contribution Document
 
 ## Team Members
 
@@ -72,3 +72,63 @@
 The team reviewed the final architecture, live-service behavior, monitoring
 evidence, documentation, and submission checklist. API credentials remain in
 local or managed-platform secret stores and are not part of the repository.
+
+## Final Milestone Task Division
+
+| Member | Responsibility area | Final milestone deliverables |
+| --- | --- | --- |
+| Karam Hussain | Shared evaluation and MLflow validation | Coordinated the shared-MLflow acceptance workflow; verified historical and current experiment data, individual-account tracing, nested production spans, datasets, and judge results; designed and completed the one-time three-query public Miras Evaluation Run; documented numeric evaluation formulas and the automatic-versus-controlled judge distinction; repaired the MLflow metric-name collision with idempotent `eval_*` feedback; validated final metrics, latency, and demonstration evidence. |
+| Aadesh Panjwani | Team integration and reproducibility review | Reviewed the individual-client setup and identity-attribution contract; supported teammate onboarding and multi-client trace verification; checked that shared tracking configuration did not change retrieval or generation behavior; reviewed the public API, evaluation evidence, and final demonstration flow for reproducibility; supported final documentation and submission-readiness checks. |
+| Muhammad Rayyan Khan | Shared cloud platform, automatic judges, and explainability | Deployed and operated the authenticated MLflow service on Azure Container Apps; configured persistent storage, individual accounts, stable authentication/crypto secrets, scale-to-zero, the Groq AI Gateway, and automatic online judges; diagnosed storage permissions, memory, worker authentication, loopback Host, and browser CORS failures; integrated the deployed API with shared tracking; added the retrieval-only `/explain` endpoint with document names, ranking-stage scores, timings, and regression tests. |
+
+## Final Milestone Detailed Deliverables
+
+### Karam Hussain — Shared evaluation and MLflow validation
+
+- Audited the shared and historical experiments without rewriting their
+  lineage and verified an individually attributable production RAG trace.
+- Defined the public three-query capture rules, human-approved expectations,
+  timing aggregates, and numeric quality criteria.
+- Completed Evaluation Run `c578038de9234bc28f9dcf9efc667e41`
+  with three successful rows and no scorer failures.
+- Preserved automatic Boolean assessments while publishing controlled numeric
+  feedback under collision-safe `eval_*` names.
+- Verified the repair was idempotent and updated the evaluation, viva, and
+  demonstration documentation.
+
+### Aadesh Panjwani — Team integration and reproducibility review
+
+- Reviewed the per-member environment and identity fields used to separate
+  team activity on the shared experiment.
+- Supported the teammate connectivity and trace-attribution procedure without
+  exposing credentials or changing the evaluated RAG architecture.
+- Cross-checked public API behavior, shared trace structure, and evaluation
+  evidence against the documented reproducibility steps.
+- Reviewed the final demonstration sequence and contribution evidence for
+  consistency before submission.
+
+### Muhammad Rayyan Khan — Shared cloud platform and explainability
+
+- Provisioned and redeployed the shared MLflow Azure Container App with
+  persistent artifacts, authenticated accounts, stable secrets, and controlled
+  scale-to-zero behavior.
+- Enabled automatic judges through an MLflow AI Gateway endpoint and fixed the
+  background worker authentication and loopback routing required by MLflow
+  3.17.
+- Corrected Azure Files ownership/locking, job-engine memory pressure, and
+  exact-origin browser CORS so artifacts, charts, traces, and judges work from
+  team browsers.
+- Connected the public API to the shared experiment with secret references.
+- Added `/explain`, which exposes ranked retrieval evidence, candidate counts,
+  document names, stage timings, and BM25/dense/RRF/reranker scores without an
+  LLM call or an answerless automatic-judge trace.
+- Added focused API and retrieval-profile regression coverage for the new
+  explainability behavior.
+
+## Final Shared Review
+
+The team reviewed the final end-to-end path from validated corpus artifacts to
+retrieval, grounded generation, public serving, monitoring, shared tracing,
+automatic online assessment, and controlled evaluation. Credentials remain in
+ignored local profiles or Azure secret stores. Diagnostic failures remain
+documented instead of being presented as valid evaluation evidence.

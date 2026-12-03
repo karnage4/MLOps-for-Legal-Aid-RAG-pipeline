@@ -11,7 +11,7 @@ flowchart LR
     C --> D[BM25 and Pinecone indexes]
     D --> E[Semantic or hybrid RAG]
     E --> F[Held-out evaluation and MLflow]
-    E --> G[FastAPI /predict, /health, /metrics]
+    E --> G[FastAPI /predict, /explain, /health, /metrics, /stats]
     E --> H[Miras Gradio UI at /ui]
     G --> I[Docker image on Azure Container Apps]
     H --> I
@@ -105,6 +105,104 @@ profiles remain in the evaluation sections below.
 Screenshots of the live service and CI are in
 [`report/m2-evidence/`](report/m2-evidence/).
 
+## Final milestone: shared MLflow and explainable retrieval
+
+The final milestone connects the deployed RAG application and individual team
+clients to one persistent, authenticated MLflow 3.17 server on Azure Container
+Apps:
+
+<https://legal-aid-rag-mlflow.lemonglacier-e2aab134.swedencentral.azurecontainerapps.io>
+
+The cumulative final-milestone implementation is on branch
+`16-cloud-shared-mlflow`.
+
+The UI requires an individual team account. Credentials remain in ignored
+local environment files or Azure secret references and are never committed.
+The MLflow app scales to zero when idle, so its first request can take several
+seconds while Azure starts a replica.
+
+```mermaid
+flowchart LR
+    A[Karam client] --> D[Shared MLflow over HTTPS]
+    B[Aadesh client] --> D
+    C[Rayyan client] --> D
+    P[Public Miras API] --> D
+    D --> H[Historical legal-aid-rag experiment]
+    D --> S[Current legal-aid-rag-shared experiment]
+    D --> E[Datasets, judges, traces, and evaluation runs]
+    E --> G[Groq through the MLflow AI Gateway]
+```
+
+### What the shared server demonstrates
+
+| Capability | Final implementation |
+| --- | --- |
+| Historical preservation | The original `legal-aid-rag` experiment remains separate and retains 69 runs and 503 historical traces rather than rewriting their lineage. |
+| Team attribution | Each member uses an individual MLflow account and records `team.member`, `team.erp`, and `execution.source` on new traces. |
+| Nested production traces | A `legal_aid_rag_query` CHAIN contains the retrieval and generation child spans, including configuration, provider/model, and stage latency. |
+| Automatic evaluation | Query relevance, retrieval groundedness, and per-document retrieval relevance run asynchronously at sample rate 1.0 on successful traces. These expectation-free judges use `gateway:/legal-aid-rag-groq-judge`. |
+| Controlled evaluation | Labelled Evaluation Runs use human-approved expected facts and numeric `eval_*` metrics. Fact coverage remains controlled because arbitrary public questions have no approved ground truth. |
+| Persistent operations | Azure Files stores MLflow databases and artifacts. Basic authentication, stable session/crypto secrets, exact-origin CORS, and a single scale-to-zero replica protect and preserve the service. |
+
+The latest one-time public Miras evaluation is run
+`c578038de9234bc28f9dcf9efc667e41`. It contains exactly three manually
+submitted public queries and no scorer failures:
+
+| Metric | Mean |
+| --- | ---: |
+| Query relevance | 0.8167 |
+| Retrieval groundedness | 0.8333 |
+| Retrieval relevance | 0.7167 |
+| Retrieval precision | 0.6000 |
+| Expected-fact coverage | 0.3889 |
+| Retrieval latency | 1,285 ms |
+| Generation latency | 1,117.7 ms |
+| Total inference latency | 2,403.3 ms |
+
+MLflow's automatic judges use categorical names such as
+`relevance_to_query`, while the controlled run uses collision-safe float names:
+`eval_query_relevance`, `eval_retrieval_groundedness`,
+`eval_retrieval_relevance`, `eval_retrieval_precision`, and
+`eval_fact_coverage`. This preserves the live Pass/Fail feedback and makes the
+numeric Evaluation Run columns unambiguous. The formulas and acceptance rules
+are documented in [`EVAL_CRITERIA.md`](EVAL_CRITERIA.md).
+
+### Retrieval evidence endpoint
+
+`POST /explain` runs the selected retriever without calling the generation
+model. It returns the ranked top-K evidence, document names, 300-character
+previews, candidate counts and limits, stage timings, and available BM25,
+semantic, RRF, and reranker scores. A score is `null` when that stage did not
+run, such as BM25 and reranking in semantic-only mode.
+
+```bash
+curl -X POST "http://127.0.0.1:8000/explain" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"What share does a daughter receive?","chunking_strategy":"fixed","retrieval_mode":"hybrid","top_k":5}'
+```
+
+The endpoint deliberately uses the untraced retrieval implementation. It does
+not create an answerless MLflow trace that the automatic answer judges would
+incorrectly attempt to score, and it never returns a full document, prompt, or
+credential.
+
+### Shared-server verification commands
+
+With an individual MLflow profile loaded locally:
+
+```powershell
+python -m scripts.shared_mlflow_client_smoke
+python -m scripts.check_shared_mlflow_readiness
+```
+
+The first command writes and reads back an attributable test trace without
+calling Pinecone or Groq. The readiness audit verifies server health, both
+experiments, the held-out dataset, judge registrations, valid evaluation
+metrics, and observed team identities. See
+[`AZURE_SHARED_MLFLOW_TEAM_GUIDE.md`](AZURE_SHARED_MLFLOW_TEAM_GUIDE.md) for
+individual account setup and [`video-demo/FINAL_SHARED_MLFLOW_DEMO.md`](video-demo/FINAL_SHARED_MLFLOW_DEMO.md)
+for the live demonstration sequence.
+
 ## Quick start
 
 ```bash
@@ -185,7 +283,7 @@ The codebase is logically split into modular stages corresponding to the data in
 - `src/genai_dataset.py`, `src/genai_judges.py`, and `src/genai_evaluation.py`: Manage the held-out MLflow dataset, versioned judges, and controlled six-judge evaluations.
 - `src/genai_comparison.py`: Resumes and compares the complete eight-profile MLflow GenAI evaluation matrix.
 - `src/inference_ablation.py`: Runs the controlled prompt, generation-model, and temperature comparisons.
-- `src/app.py`: Serves the existing traced RAG pipeline through a validated FastAPI `/predict` endpoint, `/health`, `/metrics`, and generated `/docs`.
+- `src/app.py`: Serves the traced RAG pipeline through validated `/predict` and retrieval-only `/explain` endpoints, plus `/health`, `/metrics`, `/stats`, and generated `/docs`.
 - `src/monitoring.py`: Records request counts, failures, and latency for `/metrics` and writes one privacy-safe JSON access-log line per request.
 - `src/web.py`: The deployed entry point; mounts the Miras Gradio interface at `/ui` inside the API and redirects `/` to it.
 - `Dockerfile`, `.dockerignore`, `compose.yaml`, and `requirements-api.txt`: Define the minimal, secret-safe production image (API plus interface) and its healthcheck.
@@ -204,6 +302,9 @@ The codebase is logically split into modular stages corresponding to the data in
 - `scripts/shared_mlflow_client_smoke.py` and
   `scripts/run_shared_mlflow_evaluation.py`: verify an attributable shared
   client trace and run one bounded shared core evaluation.
+- `scripts/run_miras_capture_evaluation.py`: captures exactly three approved
+  public Miras traces into one idempotent numeric Evaluation Run and repairs
+  legacy metric-name collisions without repeating inference.
 - `scripts/reproduce_local.py` and `scripts/check_local_container.py`: Local reproduction evidence and a container check without retrieval or generation.
 - `render.yaml`: Record of the failed Render free-plan deployment attempt (not the live host).
 - `output/bm25_corpus.json` and `output/bm25_corpus_fixed.json`: Versioned recursive and fixed BM25 runtime artifacts packaged in the API image; raw corpus PDFs remain outside Git.
@@ -216,7 +317,8 @@ The codebase is logically split into modular stages corresponding to the data in
 - `MILESTONE1_BRIEF.md`: Concise requirement tally, champion-challenger analysis, controlled inference findings, and final configuration recommendation.
 - `output/pptx/legal_aid_rag_milestone1_brief.pptx`: Editable seven-slide presentation summarizing the milestone evidence and configuration analysis.
 - `output/pptx/legal_aid_rag_post_m1_brief_core_v2.pptx`: Revised seven-slide presentation with the corrected prompt/model/temperature scores, quality-faithfulness trade-off, and quality-versus-speed retrieval choice.
-- `CONTRIBUTION.md`: Records student names, ERP IDs, and the Milestone 1 member-to-task allocation.
+- `CONTRIBUTION.md`: Records student names, ERP IDs, and the Milestone 2 plus
+  final shared-MLflow member-to-task allocations.
 
 ## Detailed setup and dependencies
 
@@ -324,6 +426,17 @@ The pipeline must be engaged consecutively to ensure structural integrity across
    Responses include the answer, provider/model and retry metadata, unique
    source names, retrieved chunk count, and retrieval/generation/total latency;
    full prompts, documents, and credentials are never returned.
+
+   To inspect retrieval without spending generation quota, call `/explain`
+   with the same `query`, `retrieval_mode`, `chunking_strategy`, and `top_k`
+   fields. It returns ranked evidence previews and retrieval-stage scores but
+   does not generate an answer or create an automatically judged MLflow trace:
+
+   ```bash
+   curl -X POST "http://127.0.0.1:8000/explain" \
+     -H "Content-Type: application/json" \
+     -d '{"query":"Who inherits without a will?","retrieval_mode":"hybrid","chunking_strategy":"fixed","top_k":5}'
+   ```
 
    Run the API tests without cloud calls:
 
