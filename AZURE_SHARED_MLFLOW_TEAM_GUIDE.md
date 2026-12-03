@@ -210,17 +210,21 @@ git pull --ff-only origin 16-cloud-shared-mlflow
 Use the same Python environment previously used for this project. At minimum,
 the smoke and readiness commands need the repository's MLflow dependencies.
 
-### 2. Configure `.env`
+### 2. Configure the member profile
 
-Never commit `.env`. Replace `<AZURE_MLFLOW_URL>` and `<YOUR_MLFLOW_PASSWORD>`
-with the deployed values.
+Use the member's own MLflow account for normal work. Never commit `.env` or a
+named local profile such as `karam.env`; the repository ignores both `.env`
+and `*.env`. Replace `<AZURE_MLFLOW_URL>` and `<MEMBER_PASSWORD>` with the
+deployed values. Project commands load `.env` by default, so either keep the
+active values there or explicitly load a named profile into the process
+environment before running a command.
 
 #### Karam Hussain — ERP 27857
 
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
 MLFLOW_TRACKING_USERNAME=karam
-MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_TRACKING_PASSWORD=<MEMBER_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Karam Hussain
 MLFLOW_TEAM_ERP=27857
@@ -232,7 +236,7 @@ MLFLOW_EXECUTION_SOURCE=karam-azure-client
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
 MLFLOW_TRACKING_USERNAME=aadesh
-MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_TRACKING_PASSWORD=<MEMBER_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Aadesh Panjwani
 MLFLOW_TEAM_ERP=29303
@@ -244,7 +248,7 @@ MLFLOW_EXECUTION_SOURCE=aadesh-azure-client
 ```env
 MLFLOW_TRACKING_URI=<AZURE_MLFLOW_URL>
 MLFLOW_TRACKING_USERNAME=rayyan
-MLFLOW_TRACKING_PASSWORD=<YOUR_MLFLOW_PASSWORD>
+MLFLOW_TRACKING_PASSWORD=<MEMBER_PASSWORD>
 MLFLOW_EXPERIMENT_NAME=legal-aid-rag-shared
 MLFLOW_TEAM_MEMBER=Muhammad Rayyan Khan
 MLFLOW_TEAM_ERP=28410
@@ -253,7 +257,9 @@ MLFLOW_EXECUTION_SOURCE=rayyan-azure-client
 
 Use each member's personal password from account setup. The `team.member`,
 `team.erp`, and `execution.source` tags remain the trace-level attribution used
-in the demo.
+in the demo. Administrator credentials belong only in the separately ignored
+recovery profile created during account setup. Do not use or share that profile
+for normal application traces.
 
 ### 3. Verify the server without writing a trace
 
@@ -278,8 +284,10 @@ Expected result:
 
 ### 4. Enable official automatic evaluation
 
-Before the first official trace, one team member enables automatic evaluation
-from a configured client. This is a one-time shared-server action:
+Before the first official trace, the server administrator enables automatic
+evaluation using the recovery profile. This is a one-time shared-server
+action; ordinary member accounts should only check readiness and submit
+traces:
 
 ```powershell
 python -m scripts.manage_automatic_judges status
@@ -489,7 +497,9 @@ Do not use the local-host backup script as evidence of an Azure backup.
 
 ## Security rules
 
-- Never commit or screenshot `.env`.
+- Never commit or screenshot `.env`, `*.env`, or a recovery profile.
+- Use individual member accounts for day-to-day work; reserve the admin
+  recovery profile for server administration.
 - Never paste the admin password or API keys into chat or reports.
 - Do not expose an unauthenticated MLflow server.
 - Do not claim simulated traces as teammate-device evidence.
