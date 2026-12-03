@@ -68,6 +68,35 @@ def run_rag_query(*args: Any, **kwargs: Any) -> dict[str, Any]:
     return implementation(*args, **kwargs)
 
 
+def run_retrieval_only(
+    query: str,
+    components: dict[str, Any],
+    *,
+    top_k: int,
+    semantic_only: bool,
+) -> dict[str, Any]:
+    """Run retrieval without generation and without an MLflow trace.
+
+    /explain only shows evidence; tracing it would make the shared server's
+    automatic judges score a trace that has no answer.
+    """
+    from src.retrieval import _retrieve_impl
+
+    return _retrieve_impl(
+        query,
+        bm25=components["bm25"],
+        bm25_ids=components["bm25_ids"],
+        bm25_texts=components["bm25_texts"],
+        embedder=components["embedder"],
+        reranker=components["reranker"],
+        pinecone_index=components["pinecone_index"],
+        top_k=top_k,
+        semantic_only=semantic_only,
+        pinecone_namespace=components["pinecone_namespace"],
+        chunking_strategy=components["chunking_strategy"],
+    )
+
+
 @lru_cache(maxsize=2)
 def load_retriever_components(
     chunking_strategy: str = DEFAULT_CHUNKING_STRATEGY,
@@ -176,6 +205,86 @@ class PredictionResponse(BaseModel):
     retrieval_mode: Literal["semantic", "hybrid"]
     top_k: int
     timings: TimingResponse
+
+
+EXPLAIN_PREVIEW_CHARS = 300
+
+
+class ExplainRequest(BaseModel):
+    """Same retrieval settings as /predict; no answer is generated."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str = Field(
+        min_length=3,
+        max_length=1000,
+        description="Inheritance-law question whose evidence should be shown.",
+        examples=["What share does a daughter receive in Islamic inheritance?"],
+    )
+    retrieval_mode: Literal["semantic", "hybrid"] = DEFAULT_RETRIEVAL_MODE
+    chunking_strategy: ChunkingStrategy = DEFAULT_CHUNKING_STRATEGY
+    top_k: int = Field(default=DEFAULT_TOP_K, ge=3, le=10)
+
+    @field_validator("query")
+    @classmethod
+    def query_must_contain_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must contain non-whitespace text")
+        return value
+
+
+class EvidenceChunk(BaseModel):
+    """One retrieved passage and the score each retrieval stage gave it.
+
+    A score is null when that stage did not run for this chunk (for example
+    BM25 and rerank scores in semantic mode)."""
+
+    rank: int = Field(ge=1)
+    source: str
+    chunk_id: str | None
+    preview: str
+    bm25_score: float | None
+    semantic_score: float | None
+    rrf_score: float | None
+    rerank_score: float | None
+
+
+class CandidateCounts(BaseModel):
+    bm25: int = Field(ge=0)
+    semantic: int = Field(ge=0)
+    fused: int = Field(ge=0)
+    reranked: int = Field(ge=0)
+    returned: int = Field(ge=0)
+
+
+class ExplainResponse(BaseModel):
+    """Why the answer would cite these sources: ranked evidence and how the
+    retriever reached it. No answer, prompt, or full document is returned."""
+
+    query: str
+    chunking_strategy: ChunkingStrategy
+    retrieval_mode: Literal["semantic", "hybrid"]
+    top_k: int
+    ranking_method: str
+    candidates: CandidateCounts
+    candidate_limits: dict[str, int]
+    stage_timings_ms: dict[str, float]
+    evidence: list[EvidenceChunk]
+
+
+def _optional_score(value: Any) -> float | None:
+    if value is None:
+        return None
+    return round(float(value), 6)
+
+
+def _ranking_method(retrieval_mode: str) -> str:
+    if retrieval_mode == "semantic":
+        return "Dense Pinecone similarity only (no BM25, fusion, or rerank)"
+    return (
+        "BM25 + dense Pinecone candidates fused with reciprocal rank fusion, "
+        "then the top candidates reranked by a cross-encoder"
+    )
 
 
 class HealthResponse(BaseModel):
@@ -402,6 +511,85 @@ def create_app(
             retrieval_mode=payload.retrieval_mode,
             top_k=payload.top_k,
             timings=TimingResponse(**timings),
+        )
+
+    @application.post(
+        "/explain",
+        response_model=ExplainResponse,
+        tags=["predictions"],
+        summary="Show the ranked evidence the retriever would use for a question",
+    )
+    def explain(
+        payload: ExplainRequest,
+        retrievers: dict[str, dict[str, Any]] = Depends(get_retrievers),
+    ) -> ExplainResponse:
+        components = retrievers.get(payload.chunking_strategy)
+        if components is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    f"Retriever {payload.chunking_strategy!r} is not initialized"
+                ),
+            )
+        try:
+            result = run_retrieval_only(
+                payload.query,
+                components,
+                top_k=payload.top_k,
+                semantic_only=payload.retrieval_mode == "semantic",
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Retrieval failed before an explanation was produced",
+            ) from exc
+
+        chunks = result.get("chunks") or []
+        if not chunks:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No relevant legal context was retrieved",
+            )
+        debug = result.get("debug") or {}
+        evidence = [
+            EvidenceChunk(
+                rank=rank,
+                source=str(chunk.get("source") or "unknown"),
+                chunk_id=(
+                    str(chunk["id"]) if chunk.get("id") is not None else None
+                ),
+                preview=" ".join(str(chunk.get("text") or "").split())[
+                    :EXPLAIN_PREVIEW_CHARS
+                ],
+                bm25_score=_optional_score(chunk.get("bm25_score")),
+                semantic_score=_optional_score(chunk.get("semantic_score")),
+                rrf_score=_optional_score(chunk.get("rrf_score")),
+                rerank_score=_optional_score(chunk.get("rerank_score")),
+            )
+            for rank, chunk in enumerate(chunks, start=1)
+        ]
+        return ExplainResponse(
+            query=payload.query,
+            chunking_strategy=payload.chunking_strategy,
+            retrieval_mode=payload.retrieval_mode,
+            top_k=payload.top_k,
+            ranking_method=_ranking_method(payload.retrieval_mode),
+            candidates=CandidateCounts(
+                bm25=int(debug.get("bm25_count", 0)),
+                semantic=int(debug.get("semantic_count", 0)),
+                fused=int(debug.get("fused_count", 0)),
+                reranked=int(debug.get("rerank_candidate_count", 0)),
+                returned=len(evidence),
+            ),
+            candidate_limits={
+                str(key): int(value)
+                for key, value in (debug.get("candidate_limits") or {}).items()
+            },
+            stage_timings_ms={
+                str(key): float(value)
+                for key, value in (debug.get("timings_ms") or {}).items()
+            },
+            evidence=evidence,
         )
 
     return application
