@@ -261,9 +261,10 @@ in the demo. Administrator credentials belong only in the separately ignored
 recovery profile created during account setup. Do not use or share that profile
 for normal application traces.
 
-### 3. Verify the server without writing a trace
+### 3. Verify the server without writing a trace (administrator)
 
-Run:
+The complete readiness command searches shared datasets, evaluation runs, and
+online-scorer configuration, so run it with the administrator recovery profile:
 
 ```powershell
 python -m scripts.check_shared_mlflow_readiness
@@ -281,6 +282,11 @@ Expected result:
 - all seven judge versions are present; and
 - evaluation run `0a277d0d613546fc917b24aba63ac7b1` is completed with four
   aggregate metrics.
+
+Ordinary member accounts do not need global dataset-search permission. They
+verify their access with the attributable connectivity trace in Step 5 and a
+real RAG trace in Step 6. A `403 Permission denied` from the dataset-search
+stage is therefore expected if the full readiness command is run as a member.
 
 ### 4. Enable official automatic evaluation
 

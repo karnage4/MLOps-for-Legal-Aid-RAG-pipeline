@@ -17,6 +17,32 @@ from src.retrieval import build_retriever
 TEST_QUERY = "What share does a daughter receive in Islamic inheritance?"
 
 
+def _read_complete_trace(
+    trace_id: str,
+    expected_span_names: set[str],
+    *,
+    timeout_seconds: float = 30.0,
+) -> mlflow.entities.Trace:
+    """Wait for an asynchronously exported trace to become readable."""
+    deadline = time.monotonic() + timeout_seconds
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            trace = mlflow.get_trace(trace_id)
+            if trace is not None:
+                span_names = {span.name for span in trace.data.spans}
+                if expected_span_names.issubset(span_names):
+                    return trace
+        except Exception as exc:  # transient partial/corrupt remote read
+            last_error = exc
+        time.sleep(1.0)
+
+    detail = f": {last_error}" if last_error else ""
+    raise AssertionError(
+        f"MLflow did not return the complete real-query trace{detail}"
+    )
+
+
 def run_real_rag_smoke_test(query: str = TEST_QUERY) -> dict:
     if mlflow.active_run() is not None:
         raise RuntimeError(
@@ -47,19 +73,15 @@ def run_real_rag_smoke_test(query: str = TEST_QUERY) -> dict:
     print(f"Trace ID: {trace_id}", flush=True)
     print("Starting trace readback", flush=True)
     mlflow.flush_trace_async_logging()
-    trace = mlflow.get_trace(trace_id) if trace_id else None
-
-    assert trace is not None, "MLflow did not return the real-query trace"
-    assert trace.info.request_time >= started_ms, "Retrieved trace predates this test"
-    span_names = [span.name for span in trace.data.spans]
     expected = {
         "legal_aid_rag_query",
         "hybrid_legal_retrieval",
         "legal_generation",
     }
-    assert expected.issubset(span_names), (
-        f"Missing expected spans: {expected - set(span_names)}"
-    )
+    assert trace_id is not None, "MLflow did not create a real-query trace"
+    trace = _read_complete_trace(trace_id, expected)
+    assert trace.info.request_time >= started_ms, "Retrieved trace predates this test"
+    span_names = [span.name for span in trace.data.spans]
 
     assert not trace.info.trace_metadata.get("mlflow.sourceRun"), (
         "Live smoke trace is attached to an MLflow run and would be excluded from online scoring"
@@ -75,7 +97,6 @@ def run_real_rag_smoke_test(query: str = TEST_QUERY) -> dict:
         )
 
     test_passed = len(chunks) == 5 and generation_error is None and bool(answer)
-
     with mlflow.start_run(run_name="real-rag-smoke-test") as run:
         run_id = run.info.run_id
         mlflow.log_params(

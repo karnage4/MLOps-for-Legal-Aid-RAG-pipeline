@@ -1493,6 +1493,48 @@ all-or-nothing correctness results while preserving the RAG architecture.
   second averages were not reproduced and are attributed to transient
   Pinecone/Groq stalls and retries rather than stable configuration cost.
 
+## Phase 16 - individual-account shared MLflow verification
+
+### Karam account and real RAG acceptance (2026-12-03)
+
+- Verified ignored local profiles without printing credentials. `karam.env`
+  authenticates as non-admin user `karam`; `admin-recovery.env` authenticates
+  as `admin` and is reserved for server operations. Added `*.env` to
+  `.gitignore` while retaining the tracked `.env.example` template.
+- Karam connectivity trace `tr-626daf642232a6ad66389402a614bc64`
+  completed in shared experiment 2 with `team.member=Karam Hussain`, ERP
+  `27857`, source `karam-azure-client`, and `test.simulated=false`.
+- The complete administrator readiness command correctly returns HTTP 403 at
+  global dataset search when run as a member. Member acceptance therefore uses
+  attributable smoke and RAG traces; the administrator recovery profile owns
+  dataset/evaluation/judge readiness checks.
+- Created an isolated ignored Python 3.12 environment because the older parent
+  environment contained an incomplete Python 3.14 `torch` namespace. Installed
+  the Dockerfile's CPU-only PyTorch and pinned API/test dependencies without
+  modifying the old environment.
+- Diagnosed incomplete nested traces from the repeatable RAG test. Retrieval
+  and generation called `configure_mlflow()` while a root span was active,
+  replacing its async exporter; the test also wrapped inference inside a
+  metrics run. The shared configuration now caches an unchanged destination
+  and refuses destination changes during an active span; async readback retries
+  until all spans arrive, and the inference trace finishes before the linked
+  metrics run starts. Normal API defaults remain unchanged.
+- Final production-aligned trace
+  `tr-c93f58b2123ac45201f63f045f26f403` and linked metrics run
+  `de1c16b57a8a4c189ad0b96d167cd848` passed with state `OK`, the exact nested
+  `CHAIN -> RETRIEVER -> LLM` hierarchy, five chunks, Groq
+  `qwen/qwen3.8-27b`, no fallback/error/secret leakage, 1,437 ms provider
+  latency, 29,611 ms retrieval, and 31,074 ms total inference on this cold
+  local verification.
+- Automatic shared-server evaluation attached without a manual evaluation
+  command: query relevance `yes`, retrieval groundedness `yes`, four of five
+  document-level retrieval-relevance verdicts `yes`, one `no`, and derived
+  retrieval precision `0.8`; all assessments are error-free.
+- Diagnostic traces created while isolating the exporter lifecycle are not
+  submission evidence. The final trace above is the canonical Karam proof.
+  Ruff and compilation passed for all changed modules; two identity tests and
+  three focused pipeline/retrieval/generation tracing tests passed.
+
 ## Change history
 
 | Date | Branch | Change |
@@ -1578,3 +1620,4 @@ all-or-nothing correctness results while preserving the RAG architecture.
 | 2026-12-02 | `16-cloud-shared-mlflow` | Final end-to-end automatic-judge test passed on production-schema nested trace `tr-a574d679ca6821b53ccdc91c671fbdc6`. After the five-minute completion buffer, Azure attached four error-free LLM-judge assessments: `relevance_to_query=yes`, `retrieval_groundedness=no`, `retrieval_relevance=no`, and derived `retrieval_relevance/precision=0.0`. The negative retrieval values are correct for the deliberately weak smoke document, whose text only says tracing is enabled and does not support the more specific RAG-storage question. All three configured judges therefore ran successfully through the authenticated loopback Gateway; no manual evaluation command was used. |
 | 2026-12-02 | `16-cloud-shared-mlflow` | Diagnosed the browser-only Overview/Traces 403 affecting both Karam and Rayyan. `/users/current` correctly returned admin and every authenticated chart/search API returned 200 without an `Origin` header, but the same chart POST with the exact Azure browser Origin reproduced `403 Cross-origin request blocked`. MLflow 3.17 blocks non-local state-changing API requests unless `MLFLOW_SERVER_CORS_ALLOWED_ORIGINS` is configured. The Azure script now derives the environment `defaultDomain` and allows only this app's exact HTTPS origin; wildcard CORS remains prohibited. A configuration-only redeploy and browser retest are pending. |
 | 2026-12-02 | `16-cloud-shared-mlflow` | Rayyan redeployed the exact-origin CORS fix. Browser-equivalent authenticated POSTs with the Azure `Origin` now return HTTP 200: Overview metrics returned chart data and trace search returned five traces, both with `Access-Control-Allow-Origin` set to the exact MLflow HTTPS URL. Strict readiness remains `ready`; 503 historical traces, 12 shared traces, the held-out dataset, valid evaluation, and all three `STARTED` automatic judges remain intact. The only warning is Aadesh's pending real-device trace. |
+| 2026-12-03 | `16-cloud-shared-mlflow` | Verified Karam's individual account with a real production-schema RAG trace and error-free automatic judges. Fixed nested child reconfiguration that replaced the root async exporter, separated inference tracing from the linked metrics run, protected all named credential profiles with `*.env`, updated the Azure team guide for individual accounts/admin-only readiness, and recorded canonical trace `tr-c93f58b2123ac45201f63f045f26f403` with retrieval precision 0.8. |
