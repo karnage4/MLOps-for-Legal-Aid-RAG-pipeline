@@ -622,6 +622,10 @@ updated zero and left the dataset at exactly three records.
 Step 2 registers seven judges under the `legal-aid-rag`
 experiment without running the RAG pipeline or calling a judge model:
 
+The formulas, numeric scoring rubrics, latency aggregation, and one-time
+three-query public Miras evaluation method are documented in
+[`EVAL_CRITERIA.md`](EVAL_CRITERIA.md).
+
 | Judge | Purpose | Needs expectations? |
 | --- | --- | --- |
 | `relevance_to_query` | Checks whether the answer addresses the question | No |
