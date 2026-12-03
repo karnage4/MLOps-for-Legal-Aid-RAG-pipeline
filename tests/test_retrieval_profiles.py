@@ -443,3 +443,20 @@ def test_pipeline_rejects_profile_component_namespace_mismatch():
             temperature=0.2,
             profile=profile,
         )
+
+
+def test_rrf_keeps_bm25_score_when_both_searches_find_a_chunk():
+    bm25_results = [{"id": "doc-1", "text": "sparse", "bm25_score": 9.5}]
+    semantic_results = [
+        {"id": "doc-1", "text": "dense", "source": "law.pdf", "semantic_score": 0.8},
+        {"id": "doc-2", "text": "dense", "source": "law.pdf", "semantic_score": 0.7},
+    ]
+
+    fused = retrieval.reciprocal_rank_fusion(bm25_results, semantic_results)
+
+    assert fused[0]["id"] == "doc-1"
+    assert fused[0]["source"] == "law.pdf"
+    assert fused[0]["bm25_score"] == 9.5
+    assert fused[0]["semantic_score"] == 0.8
+    assert "bm25_score" not in fused[1]
+    assert "bm25_score" not in semantic_results[0]

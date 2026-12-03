@@ -272,6 +272,20 @@ class ExplainResponse(BaseModel):
     evidence: list[EvidenceChunk]
 
 
+def _chunk_source(chunk: dict[str, Any]) -> str:
+    """Document name for a chunk.
+
+    BM25-only chunks carry no source metadata, but every chunk ID is built as
+    ``<document stem>_<4-digit index>_<hash>``, so the stem names the document.
+    """
+    if chunk.get("source"):
+        return str(chunk["source"])
+    parts = str(chunk.get("id") or "").rsplit("_", 2)
+    if len(parts) == 3 and parts[0] and parts[1].isdigit():
+        return parts[0]
+    return "unknown"
+
+
 def _optional_score(value: Any) -> float | None:
     if value is None:
         return None
@@ -554,7 +568,7 @@ def create_app(
         evidence = [
             EvidenceChunk(
                 rank=rank,
-                source=str(chunk.get("source") or "unknown"),
+                source=_chunk_source(chunk),
                 chunk_id=(
                     str(chunk["id"]) if chunk.get("id") is not None else None
                 ),

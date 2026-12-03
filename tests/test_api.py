@@ -221,9 +221,8 @@ def _retrieval_result():
                 "rerank_score": 7.5,
             },
             {
-                "id": "chunk-9",
+                "id": "Hanafi Law_0042_ab12cd34",
                 "text": "Sons and daughters share the residue.",
-                "source": "law-b.pdf",
                 "semantic_score": 0.74,
                 "rrf_score": 0.0161,
                 "rerank_score": 3.1,
@@ -295,7 +294,9 @@ def test_explain_returns_ranked_evidence_without_generation(monkeypatch):
     assert len(first["preview"]) == api.EXPLAIN_PREVIEW_CHARS
     assert first["bm25_score"] == 4.25
     assert first["rerank_score"] == 7.5
+    assert first["source"] == "law-a.pdf"
     assert second["rank"] == 2
+    assert second["source"] == "Hanafi Law"
     assert second["bm25_score"] is None
     assert "/explain" in openapi["paths"]
     assert openapi["paths"]["/explain"]["post"]["tags"] == ["predictions"]

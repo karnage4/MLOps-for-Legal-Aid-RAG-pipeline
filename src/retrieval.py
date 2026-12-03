@@ -344,7 +344,11 @@ def reciprocal_rank_fusion(
         rrf_scores[doc_id] = rrf_scores.get(doc_id, 0.0) + 1.0 / (k + rank)
         # Prefer semantic metadata (has source/chunk_index from Pinecone)
         if doc_id not in metadata or "source" not in metadata[doc_id]:
-            metadata[doc_id] = result
+            previous = metadata.get(doc_id, {})
+            metadata[doc_id] = dict(result)
+            # Keep the keyword score when both searches found the chunk.
+            if "bm25_score" in previous:
+                metadata[doc_id]["bm25_score"] = previous["bm25_score"]
 
     # Sort by fused score
     fused = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
