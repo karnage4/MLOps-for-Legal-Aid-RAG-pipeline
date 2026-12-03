@@ -249,3 +249,26 @@ The default one-time label is `miras-public-three-query-v1`. A different label
 must be supplied explicitly with `--capture-id`; this prevents accidental
 reruns while still allowing a deliberately versioned future evaluation.
 
+## Completed public Miras evaluation
+
+The one-time capture completed on 2026-12-03 as MLflow Evaluation Run
+`c578038de9234bc28f9dcf9efc667e41`, using public traces
+`tr-857e6a761ffab989777bc83bd7b13efa`,
+`tr-2aeed155e4559b53abec4241903e4fcc`, and
+`tr-b643db8131a1c91eeae3c86ae0f02966`.
+
+| Aggregate metric | Value |
+| --- | ---: |
+| Query relevance mean | 0.8167 |
+| Retrieval groundedness mean | 0.8333 |
+| Retrieval relevance mean | 0.7167 |
+| Retrieval precision mean | 0.6000 |
+| Expected-fact coverage mean | 0.3889 |
+| Average retrieval latency | 1,285 ms |
+| Average generation latency | 1,117.7 ms |
+| Average total inference latency | 2,403.3 ms |
+| Success rate | 1.0000 |
+
+All three rows completed without scorer failures. The capture state is marked
+completed, so the default capture ID cannot create another Evaluation Run.
+
