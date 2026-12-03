@@ -116,8 +116,8 @@ def test_aggregate_capture_metrics_returns_means_medians_and_success_rate():
     metrics = capture.aggregate_capture_metrics(rows)
     assert metrics["avg_total_ms"] == 200.0
     assert metrics["median_total_ms"] == 200.0
-    assert metrics["retrieval_precision/mean"] == pytest.approx(0.8)
-    assert metrics["retrieval_precision/median"] == 0.8
+    assert metrics["eval_retrieval_precision/mean"] == pytest.approx(0.8)
+    assert metrics["eval_retrieval_precision/median"] == 0.8
     assert metrics["successful_queries"] == 3.0
     assert metrics["success_rate"] == 1.0
 
@@ -147,4 +147,21 @@ def test_start_capture_refuses_completed_id(monkeypatch):
     monkeypatch.setattr(capture, "_completed_capture_run", lambda *_: completed)
     with pytest.raises(RuntimeError, match="run-existing"):
         capture.start_capture("demo-v1")
+
+
+def test_numeric_feedback_from_report_uses_collision_safe_names():
+    rows = []
+    for index, value in enumerate((0.2, 0.6, 1.0), start=1):
+        row = {"trace_id": f"tr-{index}"}
+        for source_name in capture.REPORT_VALUE_NAMES.values():
+            row[f"{source_name}/value"] = value
+            row[f"{source_name}/rationale"] = "Numeric test rationale"
+        rows.append(row)
+
+    repaired, metrics = capture.numeric_feedback_from_report(rows)
+
+    assert set(repaired[0]["feedback"]) == set(capture.REPORT_VALUE_NAMES)
+    assert repaired[0]["feedback"]["eval_query_relevance"]["value"] == 0.2
+    assert metrics["eval_query_relevance/mean"] == pytest.approx(0.6)
+    assert metrics["eval_retrieval_precision/median"] == 0.6
 

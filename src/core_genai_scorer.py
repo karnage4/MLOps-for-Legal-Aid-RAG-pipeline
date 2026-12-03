@@ -250,9 +250,16 @@ def call_core_judge(
     raise RuntimeError(f"Core judge failed after {max_attempts} attempts: {last_error}")
 
 
-@scorer(name="core_rag_quality", timeout=CORE_SCORER_TIMEOUT_SECONDS)
-def core_rag_quality(inputs=None, outputs=None, expectations=None, trace=None):
-    """Return four MLflow Feedback records from one schema-controlled call."""
+def core_rag_quality_feedback(
+    *,
+    inputs=None,
+    outputs=None,
+    expectations=None,
+    trace=None,
+    feedback_names: Mapping[str, str] | None = None,
+) -> list[Feedback]:
+    """Return numeric core feedback, optionally under collision-safe names."""
+    feedback_names = feedback_names or {}
     payload, model, latency_ms, attempts = call_core_judge(
         query=_query_text(inputs),
         answer=str(outputs or ""),
@@ -267,10 +274,21 @@ def core_rag_quality(inputs=None, outputs=None, expectations=None, trace=None):
     }
     return [
         Feedback(
-            name=name,
+            name=feedback_names.get(name, name),
             value=payload[name]["value"],
             rationale=payload[name]["rationale"],
             metadata=metadata,
         )
         for name in CORE_JUDGE_NAMES
     ]
+
+
+@scorer(name="core_rag_quality", timeout=CORE_SCORER_TIMEOUT_SECONDS)
+def core_rag_quality(inputs=None, outputs=None, expectations=None, trace=None):
+    """Return four MLflow Feedback records from one schema-controlled call."""
+    return core_rag_quality_feedback(
+        inputs=inputs,
+        outputs=outputs,
+        expectations=expectations,
+        trace=trace,
+    )

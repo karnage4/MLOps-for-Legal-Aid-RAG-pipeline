@@ -17,14 +17,16 @@ from typing import Any, Mapping, Sequence
 
 from dotenv import load_dotenv
 import mlflow
-from mlflow.entities import Feedback
+from mlflow.entities import AssessmentSource, Feedback
 from mlflow.genai.scorers import scorer
 
-from src.core_genai_scorer import CORE_SCORER_TIMEOUT_SECONDS, core_rag_quality
+from src.core_genai_scorer import (
+    CORE_SCORER_TIMEOUT_SECONDS,
+    core_rag_quality_feedback,
+)
 from src.evaluation_expectations import EXPECTED_FACTS_BY_QUERY, EXPECTATION_VERSION
 from src.evaluation_queries import MANAGED_EVALUATION_QUERIES
 from src.genai_evaluation import _compact_evaluation_rows, _scorer_failures
-from src.genai_judges import CORE_JUDGE_NAMES
 from src.mlflow_config import (
     PROJECT_ROOT,
     configure_mlflow,
@@ -52,6 +54,17 @@ STAGE_NAMES = (
     "rerank_ms",
     "retrieval_total_ms",
 )
+NUMERIC_FEEDBACK_NAMES = {
+    "relevance_to_query": "eval_query_relevance",
+    "retrieval_groundedness": "eval_retrieval_groundedness",
+    "retrieval_relevance": "eval_retrieval_relevance",
+    "fact_coverage": "eval_fact_coverage",
+}
+PRECISION_FEEDBACK_NAME = "eval_retrieval_precision"
+REPORT_VALUE_NAMES = {
+    **{target: source for source, target in NUMERIC_FEEDBACK_NAMES.items()},
+    PRECISION_FEEDBACK_NAME: "retrieval_precision",
+}
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -196,12 +209,24 @@ def validate_capture_traces(
     return rows
 
 
-@scorer(name="retrieval_precision")
+@scorer(name="miras_numeric_quality", timeout=CORE_SCORER_TIMEOUT_SECONDS)
+def miras_numeric_quality(inputs=None, outputs=None, expectations=None, trace=None):
+    """Score quality under names that cannot collide with automatic judges."""
+    return core_rag_quality_feedback(
+        inputs=inputs,
+        outputs=outputs,
+        expectations=expectations,
+        trace=trace,
+        feedback_names=NUMERIC_FEEDBACK_NAMES,
+    )
+
+
+@scorer(name=PRECISION_FEEDBACK_NAME)
 def captured_retrieval_precision(trace=None):
     """Reuse automatic per-document feedback without another LLM call."""
     precision = _trace_precision(trace)
     return Feedback(
-        name="retrieval_precision",
+        name=PRECISION_FEEDBACK_NAME,
         value=precision,
         rationale=(
             "Relevant retrieved documents divided by evaluated retrieved documents; "
@@ -225,11 +250,105 @@ def aggregate_capture_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str, fl
             metrics[f"avg_{name}"] = sum(values) / len(values)
             metrics[f"median_{name}"] = statistics.median(values)
     precisions = [float(row["precision"]) for row in rows]
-    metrics["retrieval_precision/mean"] = sum(precisions) / len(precisions)
-    metrics["retrieval_precision/median"] = statistics.median(precisions)
+    metrics[f"{PRECISION_FEEDBACK_NAME}/mean"] = sum(precisions) / len(precisions)
+    metrics[f"{PRECISION_FEEDBACK_NAME}/median"] = statistics.median(precisions)
     metrics["successful_queries"] = float(len(rows))
     metrics["success_rate"] = 1.0
     return metrics
+
+
+def numeric_feedback_from_report(
+    report_rows: Sequence[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, float]]:
+    """Translate legacy colliding result columns into unique numeric names."""
+    repaired_rows: list[dict[str, Any]] = []
+    values_by_name: dict[str, list[float]] = {
+        name: [] for name in REPORT_VALUE_NAMES
+    }
+    for row in report_rows:
+        trace_id = str(row.get("trace_id") or "").strip()
+        if not trace_id:
+            raise ValueError("Every evaluation row must include a trace_id")
+        feedback: dict[str, dict[str, Any]] = {}
+        for target_name, source_name in REPORT_VALUE_NAMES.items():
+            value_key = f"{source_name}/value"
+            if row.get(value_key) is None:
+                raise ValueError(f"Trace {trace_id} is missing {value_key}")
+            value = float(row[value_key])
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{value_key} must be between 0 and 1")
+            feedback[target_name] = {
+                "value": value,
+                "rationale": str(row.get(f"{source_name}/rationale") or ""),
+            }
+            values_by_name[target_name].append(value)
+        repaired_rows.append({"trace_id": trace_id, "feedback": feedback})
+
+    metrics: dict[str, float] = {}
+    for name, values in values_by_name.items():
+        if not values:
+            raise ValueError("The evaluation report contains no rows")
+        metrics[f"{name}/mean"] = sum(values) / len(values)
+        metrics[f"{name}/median"] = statistics.median(values)
+    return repaired_rows, metrics
+
+
+def repair_completed_capture(capture_id: str = DEFAULT_CAPTURE_ID) -> dict[str, Any]:
+    """Add collision-safe numeric feedback to the existing completed run."""
+    if not REPORT_FILE.is_file():
+        raise RuntimeError("No completed Miras evaluation report exists")
+    report = json.loads(REPORT_FILE.read_text(encoding="utf-8"))
+    if report.get("capture_id") != capture_id or report.get("status") != "completed":
+        raise RuntimeError("The local report is not the requested completed capture")
+
+    experiment = configure_mlflow()
+    if str(experiment.experiment_id) != str(report["experiment_id"]):
+        raise RuntimeError("The report belongs to a different MLflow experiment")
+    run_id = str(report["run_id"])
+    client = mlflow.MlflowClient()
+    client.get_run(run_id)
+    repaired_rows, metrics = numeric_feedback_from_report(report["rows"])
+    source = AssessmentSource(
+        source_type="CODE",
+        source_id="miras-numeric-column-repair",
+    )
+    logged = 0
+    skipped = 0
+    for row in repaired_rows:
+        trace = mlflow.get_trace(row["trace_id"])
+        existing = {
+            assessment.name
+            for assessment in trace.info.assessments
+            if getattr(assessment, "error", None) is None
+        }
+        for name, feedback in row["feedback"].items():
+            if name in existing:
+                skipped += 1
+                continue
+            mlflow.log_feedback(
+                trace_id=row["trace_id"],
+                name=name,
+                value=feedback["value"],
+                source=source,
+                rationale=feedback["rationale"],
+                metadata={
+                    "source_evaluation_run_id": run_id,
+                    "repair_reason": "automatic_judge_name_collision",
+                },
+            )
+            logged += 1
+
+    for name, value in metrics.items():
+        client.log_metric(run_id, name, value)
+    client.set_tag(run_id, "evaluation.numeric_columns", "eval_prefix_v1")
+    report["metrics"].update(metrics)
+    report["numeric_column_repair"] = {
+        "logged_feedback": logged,
+        "skipped_existing_feedback": skipped,
+        "feedback_names": list(REPORT_VALUE_NAMES),
+    }
+    REPORT_FILE.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report["numeric_column_repair"] | {"run_id": run_id, "metrics": metrics}
 
 
 def _completed_capture_run(experiment_id: str, capture_id: str) -> Any | None:
@@ -341,12 +460,12 @@ def finish_capture(capture_id: str = DEFAULT_CAPTURE_ID) -> dict[str, Any]:
         result = mlflow.genai.evaluate(
             data=evaluation_data,
             predict_fn=None,
-            scorers=[core_rag_quality, captured_retrieval_precision],
+            scorers=[miras_numeric_quality, captured_retrieval_precision],
         )
         if result.run_id != active_run.info.run_id:
             raise RuntimeError("MLflow evaluation did not reuse the capture run")
         rows_report = _compact_evaluation_rows(result.result_df)
-        scorer_names = (*CORE_JUDGE_NAMES, "retrieval_precision")
+        scorer_names = (*NUMERIC_FEEDBACK_NAMES.values(), PRECISION_FEEDBACK_NAME)
         failures = _scorer_failures(rows_report, scorer_names)
         if len(rows_report) != 3:
             failures.append(
@@ -387,7 +506,7 @@ def finish_capture(capture_id: str = DEFAULT_CAPTURE_ID) -> dict[str, Any]:
 def main() -> None:
     load_dotenv(PROJECT_ROOT / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "finish"))
+    parser.add_argument("action", choices=("start", "finish", "repair"))
     parser.add_argument("--capture-id", default=DEFAULT_CAPTURE_ID)
     args = parser.parse_args()
 
@@ -397,11 +516,12 @@ def main() -> None:
     health = wait_for_tracking_server()
     if not health["ok"]:
         raise RuntimeError(f"Shared MLflow health check failed: {health}")
-    report = (
-        start_capture(args.capture_id)
-        if args.action == "start"
-        else finish_capture(args.capture_id)
-    )
+    if args.action == "start":
+        report = start_capture(args.capture_id)
+    elif args.action == "finish":
+        report = finish_capture(args.capture_id)
+    else:
+        report = repair_completed_capture(args.capture_id)
     print(json.dumps(report, indent=2))
 
 

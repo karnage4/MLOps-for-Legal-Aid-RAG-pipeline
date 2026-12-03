@@ -43,10 +43,16 @@ query relevance and groundedness return `yes` or `no`; their type cannot be
 changed in the UI without defining a different custom scorer.
 
 Live traces retain those categorical assessments for stable monitoring. The
-controlled three-row Evaluation Run uses the project's custom
-`core_rag_quality` scorer, which asks for schema-validated numeric values from
-`0.0` to `1.0`. This creates float metrics without modifying or overwriting the
-built-in judge versions.
+controlled three-row Evaluation Run uses the project's custom numeric scorer,
+which asks for schema-validated values from `0.0` to `1.0`. Its feedback uses
+an `eval_` prefix so MLflow cannot confuse it with the built-in Boolean judge
+versions:
+
+- `eval_query_relevance`;
+- `eval_retrieval_groundedness`;
+- `eval_retrieval_relevance`;
+- `eval_retrieval_precision`; and
+- `eval_fact_coverage`.
 
 ## Row-level quality criteria
 
@@ -108,7 +114,7 @@ retrieval_precision_i = 4 / 5 = 0.8
 
 The evaluation waits for the automatic per-document assessments and records
 MLflow's derived `retrieval_relevance/precision` value as the numeric
-`retrieval_precision` metric. If the document assessments are absent or
+`eval_retrieval_precision` metric. If the document assessments are absent or
 incomplete, the row is not treated as valid.
 
 ### 5. Expected-fact coverage
@@ -236,8 +242,9 @@ The implemented process is:
 3. Select only the three new public-API traces created after the start time.
 4. Verify trace state, identity, hierarchy, query uniqueness, and automatic
    retrieval-precision assessments.
-5. Evaluate the three precomputed traces with `core_rag_quality`; this produces
-   numeric relevance, groundedness, retrieval relevance, and fact coverage.
+5. Evaluate the three precomputed traces with `miras_numeric_quality`; this
+   produces collision-safe numeric relevance, groundedness, retrieval
+   relevance, and fact coverage.
 6. Log document precision and the timing aggregates to the same Evaluation Run.
 7. Store the capture label and resulting run ID. Reusing a completed label must
    return the existing run or stop, rather than create a duplicate.
@@ -271,4 +278,12 @@ The one-time capture completed on 2026-12-03 as MLflow Evaluation Run
 
 All three rows completed without scorer failures. The capture state is marked
 completed, so the default capture ID cannot create another Evaluation Run.
+
+The first table view exposed an MLflow display-name collision: automatic
+judges had already written Pass/Fail assessments under the unprefixed names,
+so those categorical values took precedence over the numeric assessments in
+the Evaluation Runs table. The same run was repaired without rerunning any
+query or judge by copying the existing numeric values to the five `eval_*`
+feedback names and logging matching run aggregates. The automatic Pass/Fail
+monitoring assessments remain intact.
 
