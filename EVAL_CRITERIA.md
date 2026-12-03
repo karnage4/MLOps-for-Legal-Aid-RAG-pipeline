@@ -203,6 +203,34 @@ A valid demonstration run requires:
 
 ## One-time Miras capture method
 
+Prerequisites:
+
+- the public Azure API/Miras deployment is connected to the shared MLflow
+  experiment with execution source `azure-container-app-api`;
+- the local `.env` points to the shared server with an individual MLflow
+  account and contains a valid `GROQ_API_KEY`; and
+- the automatic judges are running at sample rate `1.0`.
+
+Immediately before asking the three questions, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_miras_capture_evaluation start
+```
+
+Then submit each approved question exactly once through public Miras. Wait for
+the automatic assessments (normally the five-minute completion buffer plus a
+scheduler cycle), then run:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_miras_capture_evaluation finish
+```
+
+If `finish` reports that retrieval precision is missing, wait for automatic
+judging and rerun `finish`; no Evaluation Run is created before all three
+traces pass validation.
+
+The implemented process is:
+
 1. Record the capture start time and a unique capture label.
 2. Submit the three approved questions manually through public Miras.
 3. Select only the three new public-API traces created after the start time.
@@ -216,4 +244,8 @@ A valid demonstration run requires:
 
 Later public Miras requests continue to appear in **Traces** and receive the
 three automatic online judges, but they do not create more Evaluation Runs.
+
+The default one-time label is `miras-public-three-query-v1`. A different label
+must be supplied explicitly with `--capture-id`; this prevents accidental
+reruns while still allowing a deliberately versioned future evaluation.
 

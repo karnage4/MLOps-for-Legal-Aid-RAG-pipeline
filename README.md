@@ -626,6 +626,12 @@ The formulas, numeric scoring rubrics, latency aggregation, and one-time
 three-query public Miras evaluation method are documented in
 [`EVAL_CRITERIA.md`](EVAL_CRITERIA.md).
 
+The one-time capture uses
+`python -m scripts.run_miras_capture_evaluation start` before the three manual
+questions and `python -m scripts.run_miras_capture_evaluation finish` after
+their automatic precision assessments arrive. A completed capture ID cannot
+create a duplicate Evaluation Run.
+
 | Judge | Purpose | Needs expectations? |
 | --- | --- | --- |
 | `relevance_to_query` | Checks whether the answer addresses the question | No |
